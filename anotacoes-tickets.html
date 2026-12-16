@@ -118,12 +118,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .andamento.auto .txt { color: var(--suave); font-style: italic; }
 .andamento textarea { width: 100%; min-height: 60px; margin-top: 4px; padding: 8px; border: 1px solid var(--borda); border-radius: 6px; background: var(--campo); resize: vertical; }
 
-.lista-mensagens { list-style: none; margin: 0; padding: 0; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-content: start; overflow: auto; }
-.mensagem { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.lista-mensagens { list-style: none; margin: 0; padding: 0 4px 4px 0; flex: 1; display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; align-items: flex-start; overflow: auto; }
+.mensagem { flex: 1 1 340px; max-width: 100%; min-width: 220px; min-height: 120px; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; resize: both; overflow: hidden; }
+.mensagem.ajustado { flex: none; }
+.mensagem.ajustado .txt { max-height: none; flex: 1; min-height: 0; }
+.lista-mensagens .vazio { flex: 1 1 100%; }
 .mensagem h3 { margin: 0; font-size: 15px; }
 .mensagem .txt { white-space: pre-wrap; color: var(--texto-msg); max-height: 180px; overflow: auto; font-size: 13px; }
 .mensagem .acoes { display: flex; gap: 6px; margin-top: auto; }
 
+#dlg-mensagem { width: auto; max-width: 96vw; }
+#dlg-mensagem textarea { width: min(480px, 84vw); min-width: 280px; max-width: 90vw; min-height: 120px; max-height: 75vh; resize: both; }
 dialog { background: var(--painel); color: var(--texto); border: 0; border-radius: 12px; padding: 0; box-shadow: 0 20px 50px rgba(0,0,0,.25); width: min(520px, 92vw); }
 dialog::backdrop { background: rgba(20,25,40,.35); }
 .form { display: flex; flex-direction: column; gap: 10px; padding: 20px; }
@@ -170,7 +175,6 @@ body.redimensionando { user-select: none; }
 @media (max-width: 560px) {
   .grade { grid-template-columns: 1fr; }
   .grade .largo { grid-column: auto; }
-  .lista-mensagens { grid-template-columns: 1fr; }
 }
 
 /* Ícones SVG */
@@ -1114,7 +1118,10 @@ function iniciarApp({ win, doc, storage }) {
     const termos = M.normalizar(ui.busca).split(/\s+/).filter(Boolean);
     const lista = estado.mensagens.filter(m => termos.every(x => M.normalizar(m.titulo + ' ' + m.texto).includes(x)));
     const ul = $('#lista-mensagens');
-    ul.replaceChildren(...lista.map(m => h('li', { class: 'mensagem' },
+    const tams = tamanhosMsg();
+    ul.replaceChildren(...lista.map(m => h('li', { class: 'mensagem' + (tams[m.id] ? ' ajustado' : ''), 'data-id': m.id,
+      style: tams[m.id] ? `width:${tams[m.id].w}px;height:${tams[m.id].h}px` : null,
+      title: 'Arraste o canto inferior direito para ajustar o tamanho' },
       h('h3', {}, m.titulo),
       h('div', { class: 'txt' }, m.texto),
       h('div', { class: 'acoes' },
@@ -1126,6 +1133,36 @@ function iniciarApp({ win, doc, storage }) {
         h('button', { class: 'btn perigo btn-excluir', onclick: () => { if (win.confirm(`Excluir a mensagem "${m.titulo}"?`)) aplicar(e => M.removerMensagem(e, m.id)); } }, 'Excluir')))));
     if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.mensagens.length ? 'Nenhuma mensagem encontrada.' : 'Nenhuma mensagem ainda. Clique em "+ Nova mensagem".'));
   }
+
+  // Tamanhos das mensagens (preferência de tela, fica só neste navegador; não vai para o arquivo de dados).
+  function lerJson(k) { try { return JSON.parse(lerPref(k)) || null; } catch { return null; } }
+  function gravarJson(k, v) { try { win.localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem persistência */ } }
+  const tamanhosMsg = () => lerJson('tickets-app-tam-msg') || {};
+  // Ao soltar o mouse depois de arrastar o canto de um elemento, chama aoMudar se o tamanho mudou.
+  function aoRedimensionar(seletor, aoMudar) {
+    doc.addEventListener('pointerdown', (ev) => {
+      const el = ev.target.closest?.(seletor);
+      if (!el) return;
+      const w = el.offsetWidth, hh = el.offsetHeight;
+      doc.addEventListener('pointerup', () => {
+        if ((el.offsetWidth !== w || el.offsetHeight !== hh) && el.offsetWidth > 0) aoMudar(el);
+      }, { once: true });
+    });
+  }
+  aoRedimensionar('#lista-mensagens .mensagem', (el) => {
+    el.classList.add('ajustado'); // antes de medir: sem isso o cartão ainda estica para preencher a linha
+    const t = tamanhosMsg();
+    t[el.dataset.id] = { w: el.offsetWidth, h: el.offsetHeight };
+    gravarJson('tickets-app-tam-msg', t);
+  });
+  aoRedimensionar('#dlg-mensagem textarea', (el) => gravarJson('tickets-app-tam-dlg-msg', { w: el.offsetWidth, h: el.offsetHeight }));
+  // Duplo clique no título do cartão volta ao tamanho padrão.
+  doc.addEventListener('dblclick', (ev) => {
+    const card = ev.target.closest?.('#lista-mensagens .mensagem.ajustado');
+    if (!card || !ev.target.closest('h3')) return;
+    const t = tamanhosMsg(); delete t[card.dataset.id]; gravarJson('tickets-app-tam-msg', t);
+    renderMensagens();
+  });
 
   // --- diálogos ---
   const dlgT = $('#dlg-ticket'), dlgM = $('#dlg-mensagem');
@@ -1161,6 +1198,8 @@ function iniciarApp({ win, doc, storage }) {
     const f = dlgM.querySelector('form');
     f.titulo.value = m?.titulo ?? '';
     f.texto.value = m?.texto ?? '';
+    const tam = lerJson('tickets-app-tam-dlg-msg');
+    if (tam?.w > 0 && tam?.h > 0) { f.texto.style.width = tam.w + 'px'; f.texto.style.height = tam.h + 'px'; }
     dlgM.querySelector('.erro').textContent = '';
     dlgM.showModal();
   }

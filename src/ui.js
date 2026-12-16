@@ -388,7 +388,10 @@ export function iniciarApp({ win, doc, storage }) {
     const termos = M.normalizar(ui.busca).split(/\s+/).filter(Boolean);
     const lista = estado.mensagens.filter(m => termos.every(x => M.normalizar(m.titulo + ' ' + m.texto).includes(x)));
     const ul = $('#lista-mensagens');
-    ul.replaceChildren(...lista.map(m => h('li', { class: 'mensagem' },
+    const tams = tamanhosMsg();
+    ul.replaceChildren(...lista.map(m => h('li', { class: 'mensagem' + (tams[m.id] ? ' ajustado' : ''), 'data-id': m.id,
+      style: tams[m.id] ? `width:${tams[m.id].w}px;height:${tams[m.id].h}px` : null,
+      title: 'Arraste o canto inferior direito para ajustar o tamanho' },
       h('h3', {}, m.titulo),
       h('div', { class: 'txt' }, m.texto),
       h('div', { class: 'acoes' },
@@ -400,6 +403,36 @@ export function iniciarApp({ win, doc, storage }) {
         h('button', { class: 'btn perigo btn-excluir', onclick: () => { if (win.confirm(`Excluir a mensagem "${m.titulo}"?`)) aplicar(e => M.removerMensagem(e, m.id)); } }, 'Excluir')))));
     if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.mensagens.length ? 'Nenhuma mensagem encontrada.' : 'Nenhuma mensagem ainda. Clique em "+ Nova mensagem".'));
   }
+
+  // Tamanhos das mensagens (preferência de tela, fica só neste navegador; não vai para o arquivo de dados).
+  function lerJson(k) { try { return JSON.parse(lerPref(k)) || null; } catch { return null; } }
+  function gravarJson(k, v) { try { win.localStorage.setItem(k, JSON.stringify(v)); } catch { /* sem persistência */ } }
+  const tamanhosMsg = () => lerJson('tickets-app-tam-msg') || {};
+  // Ao soltar o mouse depois de arrastar o canto de um elemento, chama aoMudar se o tamanho mudou.
+  function aoRedimensionar(seletor, aoMudar) {
+    doc.addEventListener('pointerdown', (ev) => {
+      const el = ev.target.closest?.(seletor);
+      if (!el) return;
+      const w = el.offsetWidth, hh = el.offsetHeight;
+      doc.addEventListener('pointerup', () => {
+        if ((el.offsetWidth !== w || el.offsetHeight !== hh) && el.offsetWidth > 0) aoMudar(el);
+      }, { once: true });
+    });
+  }
+  aoRedimensionar('#lista-mensagens .mensagem', (el) => {
+    el.classList.add('ajustado'); // antes de medir: sem isso o cartão ainda estica para preencher a linha
+    const t = tamanhosMsg();
+    t[el.dataset.id] = { w: el.offsetWidth, h: el.offsetHeight };
+    gravarJson('tickets-app-tam-msg', t);
+  });
+  aoRedimensionar('#dlg-mensagem textarea', (el) => gravarJson('tickets-app-tam-dlg-msg', { w: el.offsetWidth, h: el.offsetHeight }));
+  // Duplo clique no título do cartão volta ao tamanho padrão.
+  doc.addEventListener('dblclick', (ev) => {
+    const card = ev.target.closest?.('#lista-mensagens .mensagem.ajustado');
+    if (!card || !ev.target.closest('h3')) return;
+    const t = tamanhosMsg(); delete t[card.dataset.id]; gravarJson('tickets-app-tam-msg', t);
+    renderMensagens();
+  });
 
   // --- diálogos ---
   const dlgT = $('#dlg-ticket'), dlgM = $('#dlg-mensagem');
@@ -435,6 +468,8 @@ export function iniciarApp({ win, doc, storage }) {
     const f = dlgM.querySelector('form');
     f.titulo.value = m?.titulo ?? '';
     f.texto.value = m?.texto ?? '';
+    const tam = lerJson('tickets-app-tam-dlg-msg');
+    if (tam?.w > 0 && tam?.h > 0) { f.texto.style.width = tam.w + 'px'; f.texto.style.height = tam.h + 'px'; }
     dlgM.querySelector('.erro').textContent = '';
     dlgM.showModal();
   }

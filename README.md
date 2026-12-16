@@ -32,6 +32,7 @@ Dica: salve o HTML nos favoritos do navegador para abrir rápido.
 ## Tela e tamanhos
 - Com a janela mais alta que larga (ex.: navegador dividido na vertical), a lista fica em cima e as anotações embaixo.
 - Arraste a barra entre a lista e as anotações para ajustar o tamanho; duplo clique volta ao padrão. Também dá para usar as setas com a barra selecionada.
+- Na aba Mensagens padrão, cada cartão estica pelo canto inferior direito (altura e largura) e guarda seu tamanho; duplo clique no título do cartão volta ao padrão. A caixa de texto da janela de editar mensagem também estica e lembra o tamanho.
 - A caixa de novo andamento e a de edição podem ser esticadas pelo canto inferior direito; a altura da caixa de novo andamento fica lembrada.
 
 ## Seus dados
