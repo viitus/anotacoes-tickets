@@ -16,14 +16,18 @@ Dica: salve o HTML nos favoritos do navegador para abrir rápido.
 - Botão 🌙/☀️ no topo — alterna o modo noturno (a escolha fica salva)
 
 ## Lembretes e notificações
-- No ticket, defina um **⏰ Lembrete** (data/hora ou atalhos `Hoje 17h`, `Amanhã 9h`, `+2 dias` — finais de semana são pulados).
-- Lembretes vencidos sobem para o topo, aparecem no botão vermelho `⏰ N vencidos` e no título da aba: `(N) ⏰ …`.
+- No ticket, clique no link discreto **definir lembrete** ao lado dos status (data/hora ou atalhos `Hoje 17h`, `Amanhã 9h`, `+2 dias` — finais de semana são pulados). Com lembrete definido, aparece só a etiqueta; clique nela para alterar ou no × para limpar.
+- Lembretes vencidos sobem para o topo, aparecem no botão vermelho `N vencidos` e no título da aba: `(N) ⏰ …`.
 - **Dados → Ativar notificações** para receber o aviso do Windows na hora (com o app aberto, ex.: em aba fixa).
 - Fechar o ticket apaga o lembrete.
 
 ## Resumo e histórico
 - **📋 Copiar resumo** copia número, cliente, status e histórico, pronto para colar no chat ou e-mail.
 - Acima do histórico: `↓ Recentes primeiro` / `↑ Antigos primeiro` (vale também para o resumo; a escolha fica salva).
+
+## Cores
+- Urgência: Baixa verde, Média amarela, Alta vermelha, Urgente preta (backups antigos com "Crítica" viram "Urgente").
+- Status: Abertos azul, Retorno ao cliente roxo, Fechados cinza. A aba ativa fica preenchida com a cor e o fundo da página ganha um tom dela.
 
 ## Tela e tamanhos
 - Com a janela mais alta que larga (ex.: navegador dividido na vertical), a lista fica em cima e as anotações embaixo.

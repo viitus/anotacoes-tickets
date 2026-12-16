@@ -18,6 +18,23 @@ export function iniciarApp({ win, doc, storage }) {
     for (const f of filhos.flat()) if (f != null && f !== false) el.append(f instanceof win.Node ? f : String(f));
     return el;
   }
+  // Ícones em SVG (traço na cor do texto, acompanham o tema).
+  const ICONES = {
+    sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    lua: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    alarme: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/>',
+    prancheta: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+    baixo: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+    cima: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+  };
+  function icone(nome) {
+    const s = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ico ico-' + nome); s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = ICONES[nome]; // conteúdo fixo do app, nunca texto do usuário
+    return s;
+  }
   const opcoes = (lista, sel) => lista.map(v => h('option', { value: v, selected: v === sel }, v));
   const pad = (n) => String(n).padStart(2, '0');
   const fmtData = M.fmtData;
@@ -35,7 +52,7 @@ export function iniciarApp({ win, doc, storage }) {
   }
   function etiquetaLembrete(t) {
     const r = textoLembrete(t);
-    return r && h('span', { class: `etq-lembrete ${r.sit}`, title: 'Lembrete: ' + fmtData(t.lembrete) }, '⏰ ' + r.txt);
+    return r && h('span', { class: `etq-lembrete ${r.sit}`, title: 'Lembrete: ' + fmtData(t.lembrete) }, icone('alarme'), r.txt);
   }
   // O que a lista mostraria agora; se não mudou, a checagem periódica não redesenha (preserva cliques/seleção).
   let assinaturaLista = '';
@@ -56,7 +73,7 @@ export function iniciarApp({ win, doc, storage }) {
 
   // --- estado da interface ---
   let estado = M.estadoVazio();
-  const ui = { soVencidos: false, ordem: lerPref('tickets-app-ordem') === 'antigos' ? 'antigos' : 'recentes', aba: 'tickets', status: 'Aberto', modulo: '', urgencia: '', busca: '', selecionado: null, editandoAnd: null, editTexto: '' };
+  const ui = { soVencidos: false, ordem: lerPref('tickets-app-ordem') === 'antigos' ? 'antigos' : 'recentes', aba: 'tickets', status: 'Aberto', modulo: '', urgencia: '', busca: '', selecionado: null, editandoAnd: null, editTexto: '', lembreteAberto: null };
   const rascunhos = {}; // texto de novo andamento por ticket
   function lerPref(k) { try { return win.localStorage.getItem(k); } catch { return null; } }
   let somenteLeitura = false;
@@ -68,7 +85,10 @@ export function iniciarApp({ win, doc, storage }) {
   // --- salvamento ---
   let timerSalvar = null, salvando = Promise.resolve();
   const statusSalvo = $('#status-salvo');
-  function marcarStatus(txt, erro = false) { statusSalvo.textContent = txt; statusSalvo.classList.toggle('erro', erro); }
+  function marcarStatus(txt, erro = false) {
+    statusSalvo.replaceChildren(...(txt.startsWith('Salvo ') ? [icone('check'), txt] : [txt]));
+    statusSalvo.classList.toggle('erro', erro);
+  }
   function agendarSalvar() {
     if (somenteLeitura) return;
     marcarStatus('Salvando…');
@@ -85,7 +105,7 @@ export function iniciarApp({ win, doc, storage }) {
       () => {
         if (erroLocal && storage.situacao !== 'arquivo') { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar no navegador: ' + erroLocal.message); return; }
         if (timerSalvar) return;
-        marcarStatus(storage.situacao === 'arquivo' ? `Salvo ✓ (${storage.nomeArquivo})` : 'Salvo no navegador ✓');
+        marcarStatus(storage.situacao === 'arquivo' ? `Salvo (${storage.nomeArquivo})` : 'Salvo no navegador');
       },
       (e) => { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar no arquivo: ' + e.message); },
     );
@@ -139,7 +159,7 @@ export function iniciarApp({ win, doc, storage }) {
 
   async function criarArquivo() {
     if (!podeEditar()) return;
-    try { await storage.criarArquivo(estado); renderBanner(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`); toast('Arquivo criado. Os dados serão salvos nele automaticamente.'); }
+    try { await storage.criarArquivo(estado); renderBanner(); marcarStatus(`Salvo (${storage.nomeArquivo})`); toast('Arquivo criado. Os dados serão salvos nele automaticamente.'); }
     catch (e) { if (e.name !== 'AbortError') toast('Não foi possível criar o arquivo: ' + e.message); }
   }
   async function abrirArquivo() {
@@ -147,14 +167,14 @@ export function iniciarApp({ win, doc, storage }) {
     if (!win.confirm('Abrir outro arquivo substitui os dados exibidos pelos do arquivo escolhido. Continuar?')) return;
     if (timerSalvar) salvarAgora();
     await salvando;
-    try { estado = await storage.abrirArquivo(); ui.selecionado = null; renderBanner(); render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`); }
+    try { estado = await storage.abrirArquivo(); ui.selecionado = null; renderBanner(); render(); marcarStatus(`Salvo (${storage.nomeArquivo})`); }
     catch (e) { if (e.name !== 'AbortError') toast(e.message); }
   }
   async function reconectar() {
     try {
       const r = await storage.reconectar();
       if (!r) { toast('Permissão não concedida.'); return; }
-      estado = r; render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`);
+      estado = r; render(); marcarStatus(`Salvo (${storage.nomeArquivo})`);
     } catch (e) { toast('Erro ao reconectar: ' + e.message); }
     renderBanner();
   }
@@ -171,21 +191,35 @@ export function iniciarApp({ win, doc, storage }) {
     assinaturaLista = calcularAssinatura();
     const lista = M.filtrar(estado.tickets, ui.soVencidos ? { ...filtrosBase(), vencidos: true } : { ...filtrosBase(), status: ui.status });
     for (const b of doc.querySelectorAll('.subaba')) if (ui.soVencidos) b.classList.remove('ativa');
+    corDaAba();
     const ul = $('#lista-tickets');
     ul.replaceChildren(...lista.map(t => {
       const ult = t.andamentos[0];
+      const principal = t.cliente || t.titulo || 'Sem cliente';
+      const sub = t.cliente ? t.titulo : '';
       return h('li', { class: `ticket-item u-${t.urgencia}${t.id === ui.selecionado ? ' selecionado' : ''}`, onclick: () => selecionar(t.id) },
         h('div', { class: 'l1' },
-          h('span', { class: `badge u-${t.urgencia}` }, t.urgencia),
-          h('span', { class: 'num' }, '#' + t.numero),
-          h('span', { class: 'tit' }, [t.cliente, t.titulo].filter(Boolean).join(' — ')),
+          h('span', { class: 'cli' }, principal),
           etiquetaLembrete(t),
-          ui.status === '' || ui.soVencidos ? h('span', { class: 'tag' }, t.status) : null,
-          h('span', { class: 'tag' }, t.modulo)),
-        h('div', { class: 'l2' }, ult ? `Último: ${fmtData(ult.em)} ${ult.texto}` : `Aberto em ${fmtData(t.abertoEm)} — sem andamentos`));
+          ui.status === '' || ui.soVencidos ? h('span', { class: `tag tag-status st-${chaveStatus(t.status)}` }, t.status) : null,
+          h('span', { class: `badge u-${t.urgencia}` }, t.urgencia)),
+        sub ? h('div', { class: 'tit' }, sub) : null,
+        h('div', { class: 'meta' }, `#${t.numero} · ${t.modulo} · ${dataCurta(ult ? ult.em : t.abertoEm)}`));
     }));
     if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.tickets.length ? 'Nenhum ticket encontrado aqui.' : 'Nenhum ticket ainda. Clique em "+ Novo ticket".'));
     atualizarAvisos();
+  }
+
+  function dataCurta(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const ano = d.getFullYear() !== new Date().getFullYear() ? '/' + d.getFullYear() : '';
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}${ano} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  const chaveStatus = (st) => ({ 'Aberto': 'aberto', 'Retorno ao cliente': 'retorno', 'Fechado': 'fechado' })[st] || 'todos';
+  // Cor do status da aba ativa: tinge o fundo para ver de longe em qual aba está.
+  function corDaAba() {
+    doc.body.dataset.statusCor = ui.aba === 'tickets' && !ui.soVencidos ? chaveStatus(ui.status) : 'todos';
   }
 
   // --- avisos de lembrete ---
@@ -197,16 +231,17 @@ export function iniciarApp({ win, doc, storage }) {
     const n = avisador.verificar(estado.tickets, new Date(), { notificar: !somenteLeitura });
     const b = $('#btn-vencidos');
     b.hidden = n === 0 && !ui.soVencidos;
-    b.textContent = ui.soVencidos ? `⏰ ${n} vencido${n === 1 ? '' : 's'} ✕` : `⏰ ${n} vencido${n === 1 ? '' : 's'}`;
+    b.replaceChildren(icone('alarme'), `${n} vencido${n === 1 ? '' : 's'}`, ui.soVencidos ? icone('x') : '');
     b.classList.toggle('ativo', ui.soVencidos);
     const bn = $('#btn-notificacoes');
     const p = avisador.permissao;
     bn.disabled = p !== 'default';
-    bn.textContent = p === 'granted' ? 'Notificações ativadas ✓' : p === 'denied' ? 'Notificações bloqueadas no navegador' : p === 'indisponivel' ? 'Notificações indisponíveis' : 'Ativar notificações';
+    bn.classList.toggle('ok', p === 'granted');
+    bn.textContent = p === 'granted' ? 'Notificações ativadas' : p === 'denied' ? 'Notificações bloqueadas no navegador' : p === 'indisponivel' ? 'Notificações indisponíveis' : 'Ativar notificações';
   }
 
   function selecionar(id) {
-    ui.selecionado = id; ui.editandoAnd = null;
+    ui.selecionado = id; ui.editandoAnd = null; ui.lembreteAberto = null;
     renderLista(); renderDetalhe();
   }
 
@@ -234,8 +269,8 @@ export function iniciarApp({ win, doc, storage }) {
         h('button', { id: 'btn-copiar-resumo', class: 'btn pequeno', title: 'Copia número, cliente, status e histórico para colar no chat/e-mail', onclick: async (ev) => {
           const b = ev.currentTarget;
           await copiar(M.resumoTicket(estado.tickets.find(x => x.id === t.id), ui.ordem));
-          b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = '📋 Copiar resumo'; }, 1200);
-        } }, '📋 Copiar resumo'),
+          b.replaceChildren(icone('check'), 'Copiado!'); setTimeout(() => { b.replaceChildren(icone('prancheta'), 'Copiar resumo'); }, 1200);
+        } }, icone('prancheta'), 'Copiar resumo'),
         h('button', { class: 'btn perigo pequeno', onclick: () => {
           if (win.confirm(`Excluir o ticket #${tk.numero} e todo o histórico?`)) { ui.selecionado = null; aplicar(e => M.removerTicket(e, tk.id)); }
         } }, 'Excluir ticket')));
@@ -263,35 +298,52 @@ export function iniciarApp({ win, doc, storage }) {
         campo('Urgência', 'urgencia', h('select', { name: 'urgencia', onchange: alterar('urgencia') }, opcoes(M.URGENCIAS, t.urgencia))),
         campo('Aberto em', 'abertoEm', h('input', { name: 'abertoEm', type: 'datetime-local', value: paraLocalInput(t.abertoEm), onchange: alterar('abertoEm') }))),
       h('div', { class: 'status-botoes' },
-        M.STATUS.map(s => h('button', { class: 'btn btn-status' + (t.status === s ? ' ativo' : ''), 'data-status': s,
-          onclick: () => aplicar(e => M.mudarStatus(e, t.id, s)) }, s))),
-      t.status === 'Fechado' ? null : h('div', { class: 'bloco-lembrete' + (t.status === 'Retorno ao cliente' && !t.lembrete ? ' destaque' : '') },
-        h('label', {}, '⏰ Lembrete',
-          // Salva só ao sair do campo ou com Enter: o navegador dispara "change" a cada tecla digitada.
-          h('input', { name: 'lembrete', type: 'datetime-local', value: t.lembrete ? paraLocalInput(t.lembrete) : '',
-            onblur: (ev) => salvarLembreteDigitado(t.id, ev.target),
-            onkeydown: (ev) => { if (ev.key === 'Enter') ev.target.blur(); } })),
-        h('div', { class: 'atalhos' },
-          [['hoje17', 'Hoje 17h'], ['amanha9', 'Amanhã 9h'], ['mais2', '+2 dias']].map(([tipo, rot]) =>
-            h('button', { class: 'btn pequeno atalho-lembrete', 'data-tipo': tipo,
-              onclick: () => aplicar(e => M.definirLembrete(e, t.id, M.atalhoLembrete(tipo, new Date()).toISOString())) }, rot)),
-          t.lembrete ? h('button', { class: 'btn pequeno btn-limpar-lembrete', onclick: () => aplicar(e => M.definirLembrete(e, t.id, null)) }, 'Limpar') : null),
-        t.status === 'Retorno ao cliente' && !t.lembrete ? h('span', { class: 'dica' }, 'Quando você precisa voltar a este ticket?') : null),
+        M.STATUS.map(s => h('button', { class: `btn btn-status st-${chaveStatus(s)}` + (t.status === s ? ' ativo' : ''), 'data-status': s,
+          onclick: () => aplicar(e => M.mudarStatus(e, t.id, s)) }, s)),
+        areaLembrete(t)),
       h('div', { class: 'novo-and' }, ta,
         h('div', { class: 'linha' },
           h('span', { class: 'dica' }, 'Ctrl+Enter para adicionar'),
           h('button', { id: 'btn-add-andamento', class: 'btn primario', onclick: adicionar }, 'Adicionar andamento'))),
       h('div', { class: 'ordem' }, 'Histórico',
         h('span', { class: 'ordem-botoes' },
-          [['recentes', '↓ Recentes primeiro'], ['antigos', '↑ Antigos primeiro']].map(([o, rot]) =>
+          [['recentes', 'Recentes primeiro', 'baixo'], ['antigos', 'Antigos primeiro', 'cima']].map(([o, rot, ic]) =>
             h('button', { class: 'btn-ordem' + (ui.ordem === o ? ' ativo' : ''), 'data-ordem': o, onclick: () => {
               ui.ordem = o;
               try { win.localStorage.setItem('tickets-app-ordem', o); } catch { /* sem persistência */ }
               renderDetalhe();
-            } }, rot)))),
+            } }, icone(ic), rot)))),
       h('ul', { id: 'timeline', class: 'timeline' }, M.ordenarAndamentos(t.andamentos, ui.ordem).map(a => itemAndamento(t, a))),
     ].filter(Boolean)); // replaceChildren escreveria "null" como texto
     if (!t.andamentos.length) $('#timeline').append(h('li', { class: 'vazio' }, 'Sem andamentos ainda.'));
+  }
+
+  // Lembrete discreto: um link pequeno; o campo e os atalhos só aparecem ao clicar.
+  function areaLembrete(t) {
+    const abrir = () => { ui.lembreteAberto = t.id; renderDetalhe(); $('#detalhe [name=lembrete]')?.focus(); };
+    const limpar = h('button', { class: 'btn-icone btn-limpar-lembrete', title: 'Limpar lembrete',
+      onclick: () => { ui.lembreteAberto = null; aplicar(e => M.definirLembrete(e, t.id, null)); } }, icone('x'));
+    if (ui.lembreteAberto !== t.id) {
+      if (t.lembrete) {
+        const r = textoLembrete(t);
+        return h('span', { class: 'area-lembrete' },
+          h('button', { class: `etq-lembrete ${r ? r.sit : ''} btn-etq-lembrete`, title: 'Lembrete: ' + fmtData(t.lembrete) + ' (clique para alterar)', onclick: abrir },
+            icone('alarme'), r ? r.txt : fmtData(t.lembrete)), limpar);
+      }
+      if (t.status === 'Fechado') return null;
+      return h('span', { class: 'area-lembrete' },
+        h('button', { class: 'link-lembrete', title: 'Definir uma data para voltar a este ticket', onclick: abrir }, icone('alarme'), 'definir lembrete'));
+    }
+    return h('span', { class: 'area-lembrete aberta' },
+      // Salva só ao sair do campo ou com Enter: o navegador dispara "change" a cada tecla digitada.
+      h('input', { name: 'lembrete', type: 'datetime-local', title: 'Data e hora do lembrete', value: t.lembrete ? paraLocalInput(t.lembrete) : '',
+        onblur: (ev) => salvarLembreteDigitado(t.id, ev.target),
+        onkeydown: (ev) => { if (ev.key === 'Enter') ev.target.blur(); if (ev.key === 'Escape') { ui.lembreteAberto = null; renderDetalhe(); } } }),
+      [['hoje17', 'Hoje 17h'], ['amanha9', 'Amanhã 9h'], ['mais2', '+2 dias']].map(([tipo, rot]) =>
+        h('button', { class: 'btn pequeno atalho-lembrete', 'data-tipo': tipo,
+          onclick: () => { ui.lembreteAberto = null; aplicar(e => M.definirLembrete(e, t.id, M.atalhoLembrete(tipo, new Date()).toISOString())); } }, rot)),
+      t.lembrete ? limpar : null,
+      h('button', { class: 'btn-icone btn-fechar-lembrete', title: 'Fechar', onclick: () => { ui.lembreteAberto = null; renderDetalhe(); } }, icone('check')));
   }
 
   function salvarLembreteDigitado(id, input) {
@@ -301,11 +353,7 @@ export function iniciarApp({ win, doc, storage }) {
     if (input.value === atual) return;
     if (input.value === '' && input.validity && input.validity.badInput) return; // data incompleta: não apaga
     const iso = input.value ? new Date(input.value).toISOString() : null;
-    if (aplicar(e => M.definirLembrete(e, id, iso), { detalhe: false })) {
-      const bloco = input.closest('.bloco-lembrete');
-      bloco?.classList.toggle('destaque', tk.status === 'Retorno ao cliente' && !iso);
-      bloco?.querySelector('.dica')?.remove();
-    }
+    aplicar(e => M.definirLembrete(e, id, iso), { detalhe: false });
   }
 
   function itemAndamento(t, a) {
@@ -410,6 +458,7 @@ export function iniciarApp({ win, doc, storage }) {
     $('#view-tickets').hidden = aba !== 'tickets';
     $('#view-mensagens').hidden = aba !== 'mensagens';
     $('#btn-novo').textContent = aba === 'tickets' ? '+ Novo ticket' : '+ Nova mensagem';
+    corDaAba();
     render();
   }
   $('#aba-tickets').addEventListener('click', () => trocarAba('tickets'));
@@ -438,8 +487,8 @@ export function iniciarApp({ win, doc, storage }) {
   const raiz = doc.documentElement, btnTema = $('#btn-tema');
   function mostrarTema() {
     const escuro = raiz.dataset.tema === 'escuro';
-    btnTema.textContent = escuro ? '☀️' : '🌙';
-    btnTema.title = escuro ? 'Mudar para modo claro' : 'Mudar para modo noturno';
+    btnTema.replaceChildren(icone(escuro ? 'lua' : 'sol'));
+    btnTema.title = escuro ? 'Modo noturno ativo (clique para o modo claro)' : 'Modo claro ativo (clique para o modo noturno)';
   }
   btnTema.addEventListener('click', () => {
     raiz.dataset.tema = raiz.dataset.tema === 'escuro' ? 'claro' : 'escuro';

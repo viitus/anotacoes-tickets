@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anotações de Tickets</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%232f5bd3' d='M5 6h22a3 3 0 0 1 3 3v3.5a3.5 3.5 0 0 0 0 7V23a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3v-3.5a3.5 3.5 0 0 0 0-7V9a3 3 0 0 1 3-3z'/%3E%3Cpath stroke='%23fff' stroke-width='2.4' stroke-linecap='round' d='M10 13h12M10 19h8'/%3E%3C/svg%3E">
 <script>
   // Aplica o tema antes de desenhar a página (evita "piscar" claro).
   try {
@@ -17,7 +18,9 @@
   --primaria: #2f5bd3; --primaria-bg: #e9efff;
   --hover: #f0f1f4; --hover-item: #fafbfc; --campo: #fff; --desab: #b5b9c2; --texto-msg: #3a4150;
   --banner-bg: #fff8e1; --banner-borda: #f1e2a8;
-  --u-baixa: #6b7280; --u-media: #2563eb; --u-alta: #ea580c; --u-critica: #dc2626;
+  --u-baixa: #16a34a; --u-media: #eab308; --u-alta: #dc2626; --u-urgente: #111318; --u-urgente-borda: #111318;
+  --perigo: #dc2626; --aviso: #ea580c;
+  --st-aberto: #2563eb; --st-retorno: #7c3aed; --st-fechado: #6b7280;
   color-scheme: light;
   font-family: system-ui, "Segoe UI", Roboto, sans-serif; font-size: 14px; color: var(--texto);
 }
@@ -27,7 +30,9 @@
   --primaria: #5b82f0; --primaria-bg: #26304a;
   --hover: #2a2f39; --hover-item: #232832; --campo: #171a20; --desab: #5c6370; --texto-msg: #c5cad3;
   --banner-bg: #3a3320; --banner-borda: #5a4d26;
-  --u-baixa: #7d8592; --u-media: #3b74f0; --u-alta: #e8691c; --u-critica: #e5484d;
+  --u-baixa: #22a559; --u-media: #d6a50c; --u-alta: #e5484d; --u-urgente: #000; --u-urgente-borda: #8a919e;
+  --perigo: #e5484d; --aviso: #e8691c;
+  --st-aberto: #4f7ff0; --st-retorno: #9b6cf5; --st-fechado: #8b929e;
 }
 .btn-tema { font-size: 16px; line-height: 1; padding: 5px 9px; }
 * { box-sizing: border-box; }
@@ -45,10 +50,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .btn:hover { background: var(--hover); }
 .btn.primario { background: var(--primaria); border-color: var(--primaria); color: #fff; }
 .btn.primario:hover { filter: brightness(1.08); }
-.btn.perigo { color: var(--u-critica); }
+.btn.perigo { color: var(--perigo); }
 .btn.pequeno { padding: 2px 8px; font-size: 12px; }
-.status-salvo { font-size: 12px; color: var(--suave); min-width: 90px; text-align: right; }
-.status-salvo.erro { color: var(--u-critica); font-weight: 600; }
+.status-salvo { font-size: 12px; color: var(--suave); min-width: 90px; display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.status-salvo .ico { color: var(--u-baixa); }
+.status-salvo.erro { color: var(--perigo); font-weight: 600; }
 
 .menu-dados { position: relative; }
 .menu-dados summary { list-style: none; }
@@ -65,7 +71,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 #view-tickets { gap: 0; }
 .coluna-lista { width: var(--lista-larg, 46%); min-width: 280px; max-width: calc(100% - 300px); flex: none; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
 .subabas { display: flex; border-bottom: 1px solid var(--borda); }
-.subaba { flex: 1; border: 0; background: none; padding: 9px 4px; cursor: pointer; color: var(--suave); border-bottom: 2px solid transparent; }
+.subaba { flex: 1 1 auto; white-space: nowrap; border: 0; background: none; padding: 9px 8px; cursor: pointer; color: var(--suave); border-bottom: 2px solid transparent; }
 .subaba.ativa { color: var(--primaria); border-bottom-color: var(--primaria); font-weight: 600; }
 .subaba .qtd { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: var(--bg); font-size: 12px; }
 .filtros { display: flex; gap: 14px; padding: 8px 12px; border-bottom: 1px solid var(--borda); color: var(--suave); }
@@ -75,13 +81,15 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ticket-item:hover { background: var(--hover-item); }
 .ticket-item.selecionado { background: var(--primaria-bg); }
 .ticket-item .l1 { display: flex; gap: 8px; align-items: center; }
-.ticket-item .num { font-weight: 700; }
-.ticket-item .tit { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ticket-item .l2 { margin-top: 4px; color: var(--suave); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-item .cli { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-item .tit { margin-top: 2px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-item .meta { margin-top: 4px; font-size: 11.5px; color: var(--suave); opacity: .8; }
 .vazio { padding: 30px; text-align: center; color: var(--suave); }
 
 .badge { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; color: #fff; text-transform: uppercase; letter-spacing: .02em; }
-.u-Baixa { --u: var(--u-baixa); } .u-Média { --u: var(--u-media); } .u-Alta { --u: var(--u-alta); } .u-Crítica { --u: var(--u-critica); }
+.u-Baixa { --u: var(--u-baixa); } .u-Média { --u: var(--u-media); } .u-Alta { --u: var(--u-alta); } .u-Urgente { --u: var(--u-urgente); }
+.badge.u-Média { color: #1f2430; }
+.badge.u-Urgente { box-shadow: inset 0 0 0 1px var(--u-urgente-borda); }
 .badge[class*="u-"] { background: var(--u); }
 .ticket-item[class*="u-"] { border-left-color: var(--u); }
 .tag { font-size: 12px; padding: 1px 7px; border-radius: 5px; background: var(--bg); border: 1px solid var(--borda); }
@@ -122,25 +130,18 @@ dialog::backdrop { background: rgba(20,25,40,.35); }
 .form h2 { margin: 0 0 4px; font-size: 18px; }
 .form .linha { display: flex; gap: 10px; } .form .linha label { flex: 1; }
 .form .acoes { display: flex; justify-content: flex-end; gap: 8px; }
-.erro { color: var(--u-critica); margin: 0; min-height: 1em; font-size: 13px; }
+.erro { color: var(--perigo); margin: 0; min-height: 1em; font-size: 13px; }
 
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #222838; color: #fff; padding: 8px 16px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.visivel { opacity: 1; }
 
 /* Lembretes */
 .etq-lembrete { font-size: 12px; padding: 1px 7px; border-radius: 5px; white-space: nowrap; border: 1px solid var(--borda); color: var(--suave); }
-.etq-lembrete.hoje { color: var(--u-alta); border-color: var(--u-alta); }
-.etq-lembrete.vencido { color: #fff; background: var(--u-critica); border-color: var(--u-critica); font-weight: 600; }
-.btn-vencidos { color: #fff; background: var(--u-critica); border-color: var(--u-critica); font-weight: 600; }
-.btn-vencidos:hover { background: var(--u-critica); filter: brightness(1.1); }
-.btn-vencidos.ativo { outline: 2px solid var(--u-critica); outline-offset: 2px; }
-.bloco-lembrete { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; padding: 10px 12px; margin-bottom: 16px; border: 1px dashed var(--borda); border-radius: 8px; }
-.bloco-lembrete label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--suave); }
-.bloco-lembrete input { padding: 5px 8px; border: 1px solid var(--borda); border-radius: 6px; background: var(--campo); color: var(--texto); }
-.bloco-lembrete .atalhos { display: flex; gap: 4px; }
-.bloco-lembrete .dica { font-size: 12px; color: var(--u-alta); }
-.bloco-lembrete.destaque { border: 1px solid var(--u-alta); background: color-mix(in srgb, var(--u-alta) 8%, transparent); }
-.bloco-lembrete.destaque .atalho-lembrete { border-color: var(--u-alta); }
+.etq-lembrete.hoje { color: var(--aviso); border-color: var(--aviso); }
+.etq-lembrete.vencido { color: #fff; background: var(--perigo); border-color: var(--perigo); font-weight: 600; }
+.btn-vencidos { color: #fff; background: var(--perigo); border-color: var(--perigo); font-weight: 600; }
+.btn-vencidos:hover { background: var(--perigo); filter: brightness(1.1); }
+.btn-vencidos.ativo { outline: 2px solid var(--perigo); outline-offset: 2px; }
 .acoes-cab { display: flex; gap: 6px; }
 /* Ordem do histórico */
 .ordem { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 12px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
@@ -171,6 +172,40 @@ body.redimensionando { user-select: none; }
   .grade .largo { grid-column: auto; }
   .lista-mensagens { grid-template-columns: 1fr; }
 }
+
+/* Ícones SVG */
+.ico { width: 1.1em; height: 1.1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn, .etq-lembrete, .btn-ordem, .link-lembrete { display: inline-flex; align-items: center; gap: 5px; }
+.btn-tema { padding: 5px 8px; }
+.btn-tema .ico { width: 18px; height: 18px; }
+.menu button.ok { color: var(--u-baixa); }
+
+/* Lembrete discreto ao lado dos status */
+.status-botoes { flex-wrap: wrap; align-items: center; }
+.area-lembrete { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; flex-wrap: wrap; }
+.link-lembrete { border: 0; background: none; color: var(--suave); font-size: 12px; padding: 3px 4px; border-radius: 4px; cursor: pointer; opacity: .8; }
+.link-lembrete:hover { color: var(--primaria); opacity: 1; background: var(--hover); }
+.btn-etq-lembrete { cursor: pointer; background: none; font-family: inherit; }
+.btn-etq-lembrete:not(.vencido):not(.hoje):hover { color: var(--primaria); border-color: var(--primaria); }
+.btn-icone { border: 0; background: none; color: var(--suave); padding: 3px; border-radius: 4px; cursor: pointer; display: inline-flex; }
+.btn-icone:hover { background: var(--hover); color: var(--texto); }
+.area-lembrete input { padding: 3px 6px; border: 1px solid var(--borda); border-radius: 6px; background: var(--campo); color: var(--texto); font-size: 13px; }
+
+/* Cor de cada status: aba ativa preenchida e fundo da página levemente tingido */
+.subaba[data-status="Aberto"] { --st: var(--st-aberto); }
+.subaba[data-status="Retorno ao cliente"] { --st: var(--st-retorno); }
+.subaba[data-status="Fechado"] { --st: var(--st-fechado); }
+.subaba[data-status]:not([data-status=""]).ativa { background: var(--st); color: #fff; border-bottom-color: var(--st); }
+.subaba[data-status]:not([data-status=""]).ativa .qtd { background: rgba(255,255,255,.25); }
+body[data-status-cor="aberto"] { background: color-mix(in srgb, var(--st-aberto) 14%, var(--bg)); }
+body[data-status-cor="retorno"] { background: color-mix(in srgb, var(--st-retorno) 14%, var(--bg)); }
+body[data-status-cor="fechado"] { background: color-mix(in srgb, var(--st-fechado) 18%, var(--bg)); }
+.tag-status.st-aberto { color: var(--st-aberto); border-color: var(--st-aberto); }
+.tag-status.st-retorno { color: var(--st-retorno); border-color: var(--st-retorno); }
+.tag-status.st-fechado { color: var(--st-fechado); border-color: var(--st-fechado); }
+:root[data-tema="escuro"] body[data-status-cor="aberto"] { background: color-mix(in srgb, var(--st-aberto) 24%, var(--bg)); }
+:root[data-tema="escuro"] body[data-status-cor="retorno"] { background: color-mix(in srgb, var(--st-retorno) 24%, var(--bg)); }
+:root[data-tema="escuro"] body[data-status-cor="fechado"] { background: color-mix(in srgb, var(--st-fechado) 24%, var(--bg)); }
 </style>
 </head>
 <body>
@@ -184,7 +219,7 @@ body.redimensionando { user-select: none; }
   <button id="btn-vencidos" class="btn btn-vencidos" hidden title="Mostrar só os lembretes vencidos"></button>
   <button id="btn-novo" class="btn primario">+ Novo ticket</button>
   <details class="menu-dados">
-    <summary class="btn">Dados ▾</summary>
+    <summary class="btn">Dados <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
     <div class="menu">
       <button id="btn-criar-arquivo">Criar arquivo de dados…</button>
       <button id="btn-abrir-arquivo">Abrir arquivo de dados…</button>
@@ -262,7 +297,7 @@ body.redimensionando { user-select: none; }
 // Lógica de dados pura e imutável. Sem acesso a DOM ou armazenamento.
 
 const MODULOS = ['Notas', 'Protesto', 'RTDPJ'];
-const URGENCIAS = ['Baixa', 'Média', 'Alta', 'Crítica'];
+const URGENCIAS = ['Baixa', 'Média', 'Alta', 'Urgente'];
 const STATUS = ['Aberto', 'Retorno ao cliente', 'Fechado'];
 
 function estadoVazio() {
@@ -486,7 +521,7 @@ function validarEstado(obj) {
       cliente: typeof t.cliente === 'string' ? t.cliente : '',
       titulo: typeof t.titulo === 'string' ? t.titulo : '',
       modulo: MODULOS.includes(t.modulo) ? t.modulo : MODULOS[0],
-      urgencia: URGENCIAS.includes(t.urgencia) ? t.urgencia : 'Média',
+      urgencia: t.urgencia === 'Crítica' ? 'Urgente' : URGENCIAS.includes(t.urgencia) ? t.urgencia : 'Média',
       status: STATUS.includes(t.status) ? t.status : 'Aberto',
       abertoEm,
       andamentos: ands.map(a => ({ ...a, id: typeof a.id === 'string' ? a.id : novoId(), em: ehData(a.em) ? a.em : abertoEm })),
@@ -709,6 +744,23 @@ function iniciarApp({ win, doc, storage }) {
     for (const f of filhos.flat()) if (f != null && f !== false) el.append(f instanceof win.Node ? f : String(f));
     return el;
   }
+  // Ícones em SVG (traço na cor do texto, acompanham o tema).
+  const ICONES = {
+    sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    lua: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    alarme: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/>',
+    prancheta: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
+    baixo: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+    cima: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+  };
+  function icone(nome) {
+    const s = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ico ico-' + nome); s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = ICONES[nome]; // conteúdo fixo do app, nunca texto do usuário
+    return s;
+  }
   const opcoes = (lista, sel) => lista.map(v => h('option', { value: v, selected: v === sel }, v));
   const pad = (n) => String(n).padStart(2, '0');
   const fmtData = M.fmtData;
@@ -726,7 +778,7 @@ function iniciarApp({ win, doc, storage }) {
   }
   function etiquetaLembrete(t) {
     const r = textoLembrete(t);
-    return r && h('span', { class: `etq-lembrete ${r.sit}`, title: 'Lembrete: ' + fmtData(t.lembrete) }, '⏰ ' + r.txt);
+    return r && h('span', { class: `etq-lembrete ${r.sit}`, title: 'Lembrete: ' + fmtData(t.lembrete) }, icone('alarme'), r.txt);
   }
   // O que a lista mostraria agora; se não mudou, a checagem periódica não redesenha (preserva cliques/seleção).
   let assinaturaLista = '';
@@ -747,7 +799,7 @@ function iniciarApp({ win, doc, storage }) {
 
   // --- estado da interface ---
   let estado = M.estadoVazio();
-  const ui = { soVencidos: false, ordem: lerPref('tickets-app-ordem') === 'antigos' ? 'antigos' : 'recentes', aba: 'tickets', status: 'Aberto', modulo: '', urgencia: '', busca: '', selecionado: null, editandoAnd: null, editTexto: '' };
+  const ui = { soVencidos: false, ordem: lerPref('tickets-app-ordem') === 'antigos' ? 'antigos' : 'recentes', aba: 'tickets', status: 'Aberto', modulo: '', urgencia: '', busca: '', selecionado: null, editandoAnd: null, editTexto: '', lembreteAberto: null };
   const rascunhos = {}; // texto de novo andamento por ticket
   function lerPref(k) { try { return win.localStorage.getItem(k); } catch { return null; } }
   let somenteLeitura = false;
@@ -759,7 +811,10 @@ function iniciarApp({ win, doc, storage }) {
   // --- salvamento ---
   let timerSalvar = null, salvando = Promise.resolve();
   const statusSalvo = $('#status-salvo');
-  function marcarStatus(txt, erro = false) { statusSalvo.textContent = txt; statusSalvo.classList.toggle('erro', erro); }
+  function marcarStatus(txt, erro = false) {
+    statusSalvo.replaceChildren(...(txt.startsWith('Salvo ') ? [icone('check'), txt] : [txt]));
+    statusSalvo.classList.toggle('erro', erro);
+  }
   function agendarSalvar() {
     if (somenteLeitura) return;
     marcarStatus('Salvando…');
@@ -776,7 +831,7 @@ function iniciarApp({ win, doc, storage }) {
       () => {
         if (erroLocal && storage.situacao !== 'arquivo') { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar no navegador: ' + erroLocal.message); return; }
         if (timerSalvar) return;
-        marcarStatus(storage.situacao === 'arquivo' ? `Salvo ✓ (${storage.nomeArquivo})` : 'Salvo no navegador ✓');
+        marcarStatus(storage.situacao === 'arquivo' ? `Salvo (${storage.nomeArquivo})` : 'Salvo no navegador');
       },
       (e) => { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar no arquivo: ' + e.message); },
     );
@@ -830,7 +885,7 @@ function iniciarApp({ win, doc, storage }) {
 
   async function criarArquivo() {
     if (!podeEditar()) return;
-    try { await storage.criarArquivo(estado); renderBanner(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`); toast('Arquivo criado. Os dados serão salvos nele automaticamente.'); }
+    try { await storage.criarArquivo(estado); renderBanner(); marcarStatus(`Salvo (${storage.nomeArquivo})`); toast('Arquivo criado. Os dados serão salvos nele automaticamente.'); }
     catch (e) { if (e.name !== 'AbortError') toast('Não foi possível criar o arquivo: ' + e.message); }
   }
   async function abrirArquivo() {
@@ -838,14 +893,14 @@ function iniciarApp({ win, doc, storage }) {
     if (!win.confirm('Abrir outro arquivo substitui os dados exibidos pelos do arquivo escolhido. Continuar?')) return;
     if (timerSalvar) salvarAgora();
     await salvando;
-    try { estado = await storage.abrirArquivo(); ui.selecionado = null; renderBanner(); render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`); }
+    try { estado = await storage.abrirArquivo(); ui.selecionado = null; renderBanner(); render(); marcarStatus(`Salvo (${storage.nomeArquivo})`); }
     catch (e) { if (e.name !== 'AbortError') toast(e.message); }
   }
   async function reconectar() {
     try {
       const r = await storage.reconectar();
       if (!r) { toast('Permissão não concedida.'); return; }
-      estado = r; render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`);
+      estado = r; render(); marcarStatus(`Salvo (${storage.nomeArquivo})`);
     } catch (e) { toast('Erro ao reconectar: ' + e.message); }
     renderBanner();
   }
@@ -862,21 +917,35 @@ function iniciarApp({ win, doc, storage }) {
     assinaturaLista = calcularAssinatura();
     const lista = M.filtrar(estado.tickets, ui.soVencidos ? { ...filtrosBase(), vencidos: true } : { ...filtrosBase(), status: ui.status });
     for (const b of doc.querySelectorAll('.subaba')) if (ui.soVencidos) b.classList.remove('ativa');
+    corDaAba();
     const ul = $('#lista-tickets');
     ul.replaceChildren(...lista.map(t => {
       const ult = t.andamentos[0];
+      const principal = t.cliente || t.titulo || 'Sem cliente';
+      const sub = t.cliente ? t.titulo : '';
       return h('li', { class: `ticket-item u-${t.urgencia}${t.id === ui.selecionado ? ' selecionado' : ''}`, onclick: () => selecionar(t.id) },
         h('div', { class: 'l1' },
-          h('span', { class: `badge u-${t.urgencia}` }, t.urgencia),
-          h('span', { class: 'num' }, '#' + t.numero),
-          h('span', { class: 'tit' }, [t.cliente, t.titulo].filter(Boolean).join(' — ')),
+          h('span', { class: 'cli' }, principal),
           etiquetaLembrete(t),
-          ui.status === '' || ui.soVencidos ? h('span', { class: 'tag' }, t.status) : null,
-          h('span', { class: 'tag' }, t.modulo)),
-        h('div', { class: 'l2' }, ult ? `Último: ${fmtData(ult.em)} ${ult.texto}` : `Aberto em ${fmtData(t.abertoEm)} — sem andamentos`));
+          ui.status === '' || ui.soVencidos ? h('span', { class: `tag tag-status st-${chaveStatus(t.status)}` }, t.status) : null,
+          h('span', { class: `badge u-${t.urgencia}` }, t.urgencia)),
+        sub ? h('div', { class: 'tit' }, sub) : null,
+        h('div', { class: 'meta' }, `#${t.numero} · ${t.modulo} · ${dataCurta(ult ? ult.em : t.abertoEm)}`));
     }));
     if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.tickets.length ? 'Nenhum ticket encontrado aqui.' : 'Nenhum ticket ainda. Clique em "+ Novo ticket".'));
     atualizarAvisos();
+  }
+
+  function dataCurta(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return '';
+    const ano = d.getFullYear() !== new Date().getFullYear() ? '/' + d.getFullYear() : '';
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}${ano} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  const chaveStatus = (st) => ({ 'Aberto': 'aberto', 'Retorno ao cliente': 'retorno', 'Fechado': 'fechado' })[st] || 'todos';
+  // Cor do status da aba ativa: tinge o fundo para ver de longe em qual aba está.
+  function corDaAba() {
+    doc.body.dataset.statusCor = ui.aba === 'tickets' && !ui.soVencidos ? chaveStatus(ui.status) : 'todos';
   }
 
   // --- avisos de lembrete ---
@@ -888,16 +957,17 @@ function iniciarApp({ win, doc, storage }) {
     const n = avisador.verificar(estado.tickets, new Date(), { notificar: !somenteLeitura });
     const b = $('#btn-vencidos');
     b.hidden = n === 0 && !ui.soVencidos;
-    b.textContent = ui.soVencidos ? `⏰ ${n} vencido${n === 1 ? '' : 's'} ✕` : `⏰ ${n} vencido${n === 1 ? '' : 's'}`;
+    b.replaceChildren(icone('alarme'), `${n} vencido${n === 1 ? '' : 's'}`, ui.soVencidos ? icone('x') : '');
     b.classList.toggle('ativo', ui.soVencidos);
     const bn = $('#btn-notificacoes');
     const p = avisador.permissao;
     bn.disabled = p !== 'default';
-    bn.textContent = p === 'granted' ? 'Notificações ativadas ✓' : p === 'denied' ? 'Notificações bloqueadas no navegador' : p === 'indisponivel' ? 'Notificações indisponíveis' : 'Ativar notificações';
+    bn.classList.toggle('ok', p === 'granted');
+    bn.textContent = p === 'granted' ? 'Notificações ativadas' : p === 'denied' ? 'Notificações bloqueadas no navegador' : p === 'indisponivel' ? 'Notificações indisponíveis' : 'Ativar notificações';
   }
 
   function selecionar(id) {
-    ui.selecionado = id; ui.editandoAnd = null;
+    ui.selecionado = id; ui.editandoAnd = null; ui.lembreteAberto = null;
     renderLista(); renderDetalhe();
   }
 
@@ -925,8 +995,8 @@ function iniciarApp({ win, doc, storage }) {
         h('button', { id: 'btn-copiar-resumo', class: 'btn pequeno', title: 'Copia número, cliente, status e histórico para colar no chat/e-mail', onclick: async (ev) => {
           const b = ev.currentTarget;
           await copiar(M.resumoTicket(estado.tickets.find(x => x.id === t.id), ui.ordem));
-          b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = '📋 Copiar resumo'; }, 1200);
-        } }, '📋 Copiar resumo'),
+          b.replaceChildren(icone('check'), 'Copiado!'); setTimeout(() => { b.replaceChildren(icone('prancheta'), 'Copiar resumo'); }, 1200);
+        } }, icone('prancheta'), 'Copiar resumo'),
         h('button', { class: 'btn perigo pequeno', onclick: () => {
           if (win.confirm(`Excluir o ticket #${tk.numero} e todo o histórico?`)) { ui.selecionado = null; aplicar(e => M.removerTicket(e, tk.id)); }
         } }, 'Excluir ticket')));
@@ -954,35 +1024,52 @@ function iniciarApp({ win, doc, storage }) {
         campo('Urgência', 'urgencia', h('select', { name: 'urgencia', onchange: alterar('urgencia') }, opcoes(M.URGENCIAS, t.urgencia))),
         campo('Aberto em', 'abertoEm', h('input', { name: 'abertoEm', type: 'datetime-local', value: paraLocalInput(t.abertoEm), onchange: alterar('abertoEm') }))),
       h('div', { class: 'status-botoes' },
-        M.STATUS.map(s => h('button', { class: 'btn btn-status' + (t.status === s ? ' ativo' : ''), 'data-status': s,
-          onclick: () => aplicar(e => M.mudarStatus(e, t.id, s)) }, s))),
-      t.status === 'Fechado' ? null : h('div', { class: 'bloco-lembrete' + (t.status === 'Retorno ao cliente' && !t.lembrete ? ' destaque' : '') },
-        h('label', {}, '⏰ Lembrete',
-          // Salva só ao sair do campo ou com Enter: o navegador dispara "change" a cada tecla digitada.
-          h('input', { name: 'lembrete', type: 'datetime-local', value: t.lembrete ? paraLocalInput(t.lembrete) : '',
-            onblur: (ev) => salvarLembreteDigitado(t.id, ev.target),
-            onkeydown: (ev) => { if (ev.key === 'Enter') ev.target.blur(); } })),
-        h('div', { class: 'atalhos' },
-          [['hoje17', 'Hoje 17h'], ['amanha9', 'Amanhã 9h'], ['mais2', '+2 dias']].map(([tipo, rot]) =>
-            h('button', { class: 'btn pequeno atalho-lembrete', 'data-tipo': tipo,
-              onclick: () => aplicar(e => M.definirLembrete(e, t.id, M.atalhoLembrete(tipo, new Date()).toISOString())) }, rot)),
-          t.lembrete ? h('button', { class: 'btn pequeno btn-limpar-lembrete', onclick: () => aplicar(e => M.definirLembrete(e, t.id, null)) }, 'Limpar') : null),
-        t.status === 'Retorno ao cliente' && !t.lembrete ? h('span', { class: 'dica' }, 'Quando você precisa voltar a este ticket?') : null),
+        M.STATUS.map(s => h('button', { class: `btn btn-status st-${chaveStatus(s)}` + (t.status === s ? ' ativo' : ''), 'data-status': s,
+          onclick: () => aplicar(e => M.mudarStatus(e, t.id, s)) }, s)),
+        areaLembrete(t)),
       h('div', { class: 'novo-and' }, ta,
         h('div', { class: 'linha' },
           h('span', { class: 'dica' }, 'Ctrl+Enter para adicionar'),
           h('button', { id: 'btn-add-andamento', class: 'btn primario', onclick: adicionar }, 'Adicionar andamento'))),
       h('div', { class: 'ordem' }, 'Histórico',
         h('span', { class: 'ordem-botoes' },
-          [['recentes', '↓ Recentes primeiro'], ['antigos', '↑ Antigos primeiro']].map(([o, rot]) =>
+          [['recentes', 'Recentes primeiro', 'baixo'], ['antigos', 'Antigos primeiro', 'cima']].map(([o, rot, ic]) =>
             h('button', { class: 'btn-ordem' + (ui.ordem === o ? ' ativo' : ''), 'data-ordem': o, onclick: () => {
               ui.ordem = o;
               try { win.localStorage.setItem('tickets-app-ordem', o); } catch { /* sem persistência */ }
               renderDetalhe();
-            } }, rot)))),
+            } }, icone(ic), rot)))),
       h('ul', { id: 'timeline', class: 'timeline' }, M.ordenarAndamentos(t.andamentos, ui.ordem).map(a => itemAndamento(t, a))),
     ].filter(Boolean)); // replaceChildren escreveria "null" como texto
     if (!t.andamentos.length) $('#timeline').append(h('li', { class: 'vazio' }, 'Sem andamentos ainda.'));
+  }
+
+  // Lembrete discreto: um link pequeno; o campo e os atalhos só aparecem ao clicar.
+  function areaLembrete(t) {
+    const abrir = () => { ui.lembreteAberto = t.id; renderDetalhe(); $('#detalhe [name=lembrete]')?.focus(); };
+    const limpar = h('button', { class: 'btn-icone btn-limpar-lembrete', title: 'Limpar lembrete',
+      onclick: () => { ui.lembreteAberto = null; aplicar(e => M.definirLembrete(e, t.id, null)); } }, icone('x'));
+    if (ui.lembreteAberto !== t.id) {
+      if (t.lembrete) {
+        const r = textoLembrete(t);
+        return h('span', { class: 'area-lembrete' },
+          h('button', { class: `etq-lembrete ${r ? r.sit : ''} btn-etq-lembrete`, title: 'Lembrete: ' + fmtData(t.lembrete) + ' (clique para alterar)', onclick: abrir },
+            icone('alarme'), r ? r.txt : fmtData(t.lembrete)), limpar);
+      }
+      if (t.status === 'Fechado') return null;
+      return h('span', { class: 'area-lembrete' },
+        h('button', { class: 'link-lembrete', title: 'Definir uma data para voltar a este ticket', onclick: abrir }, icone('alarme'), 'definir lembrete'));
+    }
+    return h('span', { class: 'area-lembrete aberta' },
+      // Salva só ao sair do campo ou com Enter: o navegador dispara "change" a cada tecla digitada.
+      h('input', { name: 'lembrete', type: 'datetime-local', title: 'Data e hora do lembrete', value: t.lembrete ? paraLocalInput(t.lembrete) : '',
+        onblur: (ev) => salvarLembreteDigitado(t.id, ev.target),
+        onkeydown: (ev) => { if (ev.key === 'Enter') ev.target.blur(); if (ev.key === 'Escape') { ui.lembreteAberto = null; renderDetalhe(); } } }),
+      [['hoje17', 'Hoje 17h'], ['amanha9', 'Amanhã 9h'], ['mais2', '+2 dias']].map(([tipo, rot]) =>
+        h('button', { class: 'btn pequeno atalho-lembrete', 'data-tipo': tipo,
+          onclick: () => { ui.lembreteAberto = null; aplicar(e => M.definirLembrete(e, t.id, M.atalhoLembrete(tipo, new Date()).toISOString())); } }, rot)),
+      t.lembrete ? limpar : null,
+      h('button', { class: 'btn-icone btn-fechar-lembrete', title: 'Fechar', onclick: () => { ui.lembreteAberto = null; renderDetalhe(); } }, icone('check')));
   }
 
   function salvarLembreteDigitado(id, input) {
@@ -992,11 +1079,7 @@ function iniciarApp({ win, doc, storage }) {
     if (input.value === atual) return;
     if (input.value === '' && input.validity && input.validity.badInput) return; // data incompleta: não apaga
     const iso = input.value ? new Date(input.value).toISOString() : null;
-    if (aplicar(e => M.definirLembrete(e, id, iso), { detalhe: false })) {
-      const bloco = input.closest('.bloco-lembrete');
-      bloco?.classList.toggle('destaque', tk.status === 'Retorno ao cliente' && !iso);
-      bloco?.querySelector('.dica')?.remove();
-    }
+    aplicar(e => M.definirLembrete(e, id, iso), { detalhe: false });
   }
 
   function itemAndamento(t, a) {
@@ -1101,6 +1184,7 @@ function iniciarApp({ win, doc, storage }) {
     $('#view-tickets').hidden = aba !== 'tickets';
     $('#view-mensagens').hidden = aba !== 'mensagens';
     $('#btn-novo').textContent = aba === 'tickets' ? '+ Novo ticket' : '+ Nova mensagem';
+    corDaAba();
     render();
   }
   $('#aba-tickets').addEventListener('click', () => trocarAba('tickets'));
@@ -1129,8 +1213,8 @@ function iniciarApp({ win, doc, storage }) {
   const raiz = doc.documentElement, btnTema = $('#btn-tema');
   function mostrarTema() {
     const escuro = raiz.dataset.tema === 'escuro';
-    btnTema.textContent = escuro ? '☀️' : '🌙';
-    btnTema.title = escuro ? 'Mudar para modo claro' : 'Mudar para modo noturno';
+    btnTema.replaceChildren(icone(escuro ? 'lua' : 'sol'));
+    btnTema.title = escuro ? 'Modo noturno ativo (clique para o modo claro)' : 'Modo claro ativo (clique para o modo noturno)';
   }
   btnTema.addEventListener('click', () => {
     raiz.dataset.tema = raiz.dataset.tema === 'escuro' ? 'claro' : 'escuro';

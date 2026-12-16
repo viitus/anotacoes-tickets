@@ -1,7 +1,7 @@
 // Lógica de dados pura e imutável. Sem acesso a DOM ou armazenamento.
 
 export const MODULOS = ['Notas', 'Protesto', 'RTDPJ'];
-export const URGENCIAS = ['Baixa', 'Média', 'Alta', 'Crítica'];
+export const URGENCIAS = ['Baixa', 'Média', 'Alta', 'Urgente'];
 export const STATUS = ['Aberto', 'Retorno ao cliente', 'Fechado'];
 
 export function estadoVazio() {
@@ -225,7 +225,7 @@ export function validarEstado(obj) {
       cliente: typeof t.cliente === 'string' ? t.cliente : '',
       titulo: typeof t.titulo === 'string' ? t.titulo : '',
       modulo: MODULOS.includes(t.modulo) ? t.modulo : MODULOS[0],
-      urgencia: URGENCIAS.includes(t.urgencia) ? t.urgencia : 'Média',
+      urgencia: t.urgencia === 'Crítica' ? 'Urgente' : URGENCIAS.includes(t.urgencia) ? t.urgencia : 'Média',
       status: STATUS.includes(t.status) ? t.status : 'Aberto',
       abertoEm,
       andamentos: ands.map(a => ({ ...a, id: typeof a.id === 'string' ? a.id : novoId(), em: ehData(a.em) ? a.em : abertoEm })),

@@ -66,7 +66,7 @@ await guarda.goto('file://' + path.resolve('test/guarda.html'));
 let page = await nova(ctx);
 assert.match(await page.locator('#banner').innerText(), /navegador/i);
 
-await criarTicket(page, { numero: '48213', cliente: 'Cartório João', titulo: 'Erro ao emitir nota', modulo: 'Notas', urgencia: 'Crítica' });
+await criarTicket(page, { numero: '48213', cliente: 'Cartório João', titulo: 'Erro ao emitir nota', modulo: 'Notas', urgencia: 'Urgente' });
 await criarTicket(page, { numero: '48190', cliente: 'Cartório Y', titulo: 'Troca de servidor', modulo: 'Protesto', urgencia: 'Alta' });
 // duplicado avisa e não cria
 await criarTicket(page, { numero: '48190', cliente: 'X', titulo: 'dup', modulo: 'RTDPJ', urgencia: 'Baixa' });
@@ -74,7 +74,7 @@ assert.match(await page.locator('#dlg-ticket .erro').innerText(), /já existe/i)
 await page.locator('#dlg-ticket .btn-cancelar').click();
 assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 2);
 
-// ordem: Crítica primeiro
+// ordem: Urgente primeiro
 assert.match(await page.locator('#lista-tickets .ticket-item').first().innerText(), /48213/);
 
 // abrir ticket, andamento com HTML literal, Ctrl+Enter
@@ -83,7 +83,7 @@ await page.fill('#novo-andamento', 'Enviei log <b>x</b> para o N2');
 await page.press('#novo-andamento', 'Control+Enter');
 assert.equal(await page.locator('#timeline .andamento').count(), 1);
 assert.match(await page.locator('#timeline .andamento').first().innerText(), /<b>x<\/b>/);
-assert.match(await page.locator('#lista-tickets .ticket-item', { hasText: '48213' }).innerText(), /Enviei log/);
+assert.doesNotMatch(await page.locator('#lista-tickets .ticket-item', { hasText: '48213' }).innerText(), /Enviei log/); // lista mostra só cliente, título e dados discretos
 
 // mudar status para Fechado
 await page.click('#detalhe .btn-status[data-status="Fechado"]');
@@ -160,7 +160,7 @@ await outra.close();
 
 // --- modo noturno: alterna, muda cores e persiste ---
 await page.click('#aba-tickets');
-const fundo = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+const fundo = async () => { await page.click('.subaba[data-status=""]'); return page.evaluate(() => getComputedStyle(document.body).backgroundColor); }; // aba Todos: sem tinta de status
 const claro = await fundo();
 await page.click('#btn-tema');
 assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'escuro');
@@ -177,12 +177,15 @@ assert.equal(await fundo(), claro);
 await page.click('.subaba[data-status=""]');
 const item = (n) => page.locator('#lista-tickets .ticket-item', { hasText: n });
 await item('48190').click();
-assert.equal(await page.locator('#detalhe .bloco-lembrete.destaque').count(), 0);
 await page.click('#detalhe .btn-status[data-status="Retorno ao cliente"]');
-assert.equal(await page.locator('#detalhe .bloco-lembrete.destaque').count(), 1);
+// lembrete discreto: só um link; o campo aparece ao clicar
+assert.equal(await page.locator('#detalhe [name=lembrete]').count(), 0);
+await page.click('#detalhe .link-lembrete');
 await page.locator('#detalhe [name=lembrete]').fill('2020-01-01T09:00');
 await page.locator('#detalhe [name=lembrete]').blur();
 assert.equal(await item('48190').locator('.etq-lembrete.vencido').count(), 1);
+await page.click('#detalhe .btn-fechar-lembrete');
+assert.equal(await page.locator('#detalhe .btn-etq-lembrete.vencido').count(), 1);
 assert.match(await page.locator('#btn-vencidos').innerText(), /1 vencido/);
 assert.ok((await page.title()).startsWith('(1) ⏰'));
 assert.match(await item('48190').innerText(), /^[\s\S]*48190/); // continua na lista
@@ -191,16 +194,36 @@ await page.click('#btn-vencidos');
 assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 1);
 await page.click('#btn-vencidos');
 assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 2);
+await page.click('#detalhe .btn-etq-lembrete'); // clicar na etiqueta reabre o campo
 await page.click('#detalhe .atalho-lembrete[data-tipo="amanha9"]');
+assert.equal(await page.locator('#detalhe [name=lembrete]').count(), 0); // atalho fecha o campo
 assert.equal(await item('48190').locator('.etq-lembrete.vencido').count(), 0);
 assert.equal(await item('48190').locator('.etq-lembrete').count(), 1);
 assert.equal(await page.title(), 'Anotações de Tickets');
 assert.ok(await page.locator('#btn-vencidos').isHidden());
 await page.click('#detalhe .btn-limpar-lembrete');
 assert.equal(await item('48190').locator('.etq-lembrete').count(), 0);
+await page.click('#detalhe .link-lembrete');
 await page.click('#detalhe .atalho-lembrete[data-tipo="mais2"]');
 await page.click('#detalhe .btn-status[data-status="Fechado"]');
 assert.equal(await item('48190').locator('.etq-lembrete').count(), 0);
+assert.equal(await page.locator('#detalhe .link-lembrete').count(), 0); // fechado: sem link de lembrete
+
+// --- cor do status da aba ativa ---
+for (const [st, cor] of [['Aberto', 'aberto'], ['Retorno ao cliente', 'retorno'], ['Fechado', 'fechado'], ['', 'todos']]) {
+  await page.click(`.subaba[data-status="${st}"]`);
+  assert.equal(await page.evaluate(() => document.body.dataset.statusCor), cor);
+}
+await page.click('#aba-mensagens');
+assert.equal(await page.evaluate(() => document.body.dataset.statusCor), 'todos');
+await page.click('#aba-tickets');
+// tema mostra o modo atual com ícone (sem emoji)
+assert.equal(await page.locator('#btn-tema svg.ico-sol').count(), 1);
+// lista: cliente em destaque, título e linha discreta com nº
+assert.equal(await item('48213').locator('.cli').innerText(), 'Cartório João');
+assert.equal(await item('48213').locator('.tit').innerText(), 'Erro ao emitir nota');
+assert.match(await item('48213').locator('.meta').innerText(), /^#48213 · Notas · \d{2}\/\d{2} \d{2}:\d{2}$/);
+assert.doesNotMatch(await page.locator('body').innerText(), /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u); // nenhum emoji na tela
 
 // --- copiar resumo ---
 await page.click('#btn-copiar-resumo');
@@ -233,7 +256,9 @@ assert.doesNotMatch(await page.locator('#detalhe').innerText(), /\b(null|undefin
   await p3.click('#btn-novo');
   await p3.fill('#dlg-ticket [name=numero]', '777');
   await p3.click('#dlg-ticket button[type=submit]');
+  await p3.click('#detalhe .link-lembrete');
   await p3.click('#detalhe .atalho-lembrete[data-tipo="mais2"]');
+  await p3.click('#detalhe .btn-etq-lembrete');
   const antes = await p3.locator('#detalhe [name=lembrete]').inputValue();
   await p3.locator('#detalhe [name=lembrete]').click({ position: { x: 12, y: 10 } });
   await p3.keyboard.type('0');

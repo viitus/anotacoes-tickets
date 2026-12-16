@@ -9,7 +9,7 @@ const base = { numero: '100', cliente: 'João', titulo: 'Erro nota', modulo: 'No
 
 test('constantes', () => {
   assert.deepEqual(M.MODULOS, ['Notas', 'Protesto', 'RTDPJ']);
-  assert.deepEqual(M.URGENCIAS, ['Baixa', 'Média', 'Alta', 'Crítica']);
+  assert.deepEqual(M.URGENCIAS, ['Baixa', 'Média', 'Alta', 'Urgente']);
   assert.deepEqual(M.STATUS, ['Aberto', 'Retorno ao cliente', 'Fechado']);
   assert.deepEqual(M.estadoVazio(), { versao: 1, tickets: [], mensagens: [] });
 });
@@ -83,7 +83,7 @@ test('normalizar remove acentos e caixa', () => {
 function cenario() {
   let e = M.estadoVazio(), r;
   r = M.criarTicket(e, { ...base, numero: '1', urgencia: 'Baixa', modulo: 'Notas', cliente: 'Ana' }, t0); e = r.estado; const a = r.ticket;
-  r = M.criarTicket(e, { ...base, numero: '2', urgencia: 'Crítica', modulo: 'Protesto', cliente: 'João' }, t0); e = r.estado; const b = r.ticket;
+  r = M.criarTicket(e, { ...base, numero: '2', urgencia: 'Urgente', modulo: 'Protesto', cliente: 'João' }, t0); e = r.estado; const b = r.ticket;
   r = M.criarTicket(e, { ...base, numero: '3', urgencia: 'Alta', modulo: 'RTDPJ', cliente: 'Caio' }, t0); e = r.estado; const c = r.ticket;
   r = M.criarTicket(e, { ...base, numero: '4', urgencia: 'Alta', modulo: 'Notas', cliente: 'Dora' }, t0); e = r.estado; const d = r.ticket;
   e = M.addAndamento(e, d.id, 'troca de servidor agendada', t2);
@@ -210,7 +210,7 @@ test('definirLembrete, situacaoLembrete e Fechado limpa', () => {
 
 test('filtrar: vencidos primeiro e filtro vencidos', () => {
   let e = M.estadoVazio(), r;
-  r = M.criarTicket(e, { ...base, numero: '1', urgencia: 'Crítica' }, t0); e = r.estado;
+  r = M.criarTicket(e, { ...base, numero: '1', urgencia: 'Urgente' }, t0); e = r.estado;
   r = M.criarTicket(e, { ...base, numero: '2', urgencia: 'Baixa' }, t0); e = M.definirLembrete(r.estado, r.ticket.id, iso('2026-12-16T09:00'));
   r = M.criarTicket(e, { ...base, numero: '3', urgencia: 'Baixa' }, t0); e = M.definirLembrete(r.estado, r.ticket.id, iso('2026-12-16T08:00'));
   r = M.criarTicket(e, { ...base, numero: '4', urgencia: 'Média' }, t0); e = M.definirLembrete(r.estado, r.ticket.id, iso('2026-12-17T08:00'));
@@ -220,7 +220,7 @@ test('filtrar: vencidos primeiro e filtro vencidos', () => {
 });
 
 test('ordenarAndamentos e resumoTicket', () => {
-  let { estado, ticket } = M.criarTicket(M.estadoVazio(), { numero: '48213', cliente: 'Cartório X', titulo: 'Erro ao emitir nota', modulo: 'Notas', urgencia: 'Crítica' }, D('2026-12-16T14:30'));
+  let { estado, ticket } = M.criarTicket(M.estadoVazio(), { numero: '48213', cliente: 'Cartório X', titulo: 'Erro ao emitir nota', modulo: 'Notas', urgencia: 'Urgente' }, D('2026-12-16T14:30'));
   estado = M.addAndamento(estado, ticket.id, 'Enviei log para o N2', D('2026-12-16T14:35'));
   estado = M.mudarStatus(estado, ticket.id, 'Retorno ao cliente', D('2026-12-16T16:10'));
   const tk = estado.tickets[0];
@@ -228,7 +228,7 @@ test('ordenarAndamentos e resumoTicket', () => {
   assert.deepEqual(M.ordenarAndamentos(tk.andamentos, 'recentes').map(a => a.texto)[0], 'Status: Aberto → Retorno ao cliente');
   assert.equal(M.resumoTicket(tk, 'antigos'), [
     'Ticket #48213 — Erro ao emitir nota',
-    'Cliente: Cartório X | Módulo: Notas | Urgência: Crítica | Status: Retorno ao cliente',
+    'Cliente: Cartório X | Módulo: Notas | Urgência: Urgente | Status: Retorno ao cliente',
     'Aberto em: 16/12/2026 14:30',
     '',
     'Histórico:',
@@ -250,4 +250,9 @@ test('validarEstado: lembrete inválido vira null', () => {
     { id: 'c', numero: '3', andamentos: [] },
   ], mensagens: [] });
   assert.deepEqual(e.tickets.map(t => t.lembrete), [null, '2026-12-17T09:00:00.000Z', null]);
+});
+
+test('validarEstado converte urgência antiga "Crítica" para "Urgente"', () => {
+  const e = M.validarEstado({ versao: 1, tickets: [{ id: 'a', numero: '1', urgencia: 'Crítica' }], mensagens: [] });
+  assert.equal(e.tickets[0].urgencia, 'Urgente');
 });
