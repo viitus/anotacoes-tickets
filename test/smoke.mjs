@@ -3,8 +3,6 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
 
 const url = 'file://' + path.resolve('dist/index.html');
 const shot = process.argv[2];
@@ -29,9 +27,23 @@ async function nova(ctx, { semApi = true } = {}) {
 // de teste às vezes mostra o localStorage vazio — artefato do ambiente, não do app.
 async function reabrir(p) {
   const c = p.context();
-  await p.waitForTimeout(300);
+  // Conteúdo salvo, sem o horário do salvamento (que muda quando um salvamento pendente termina).
+  const foto = () => JSON.stringify(Object.entries(localStorage).sort().map(([k, v]) => {
+    try { const o = JSON.parse(v); if (o && typeof o === 'object') delete o.salvoEm; return [k, o]; } catch { return [k, v]; }
+  }));
+  await p.waitForTimeout(400); // deixa o salvamento automático (250 ms) terminar
+  const esperado = await p.evaluate(foto);
   await p.close();
-  return nova(c);
+  // Às vezes a aba nova do Chromium de teste começa com o armazenamento vazio (artefato do perfil temporário);
+  // tenta de novo algumas vezes. Os dados TÊM de aparecer, senão o teste falha.
+  for (let tentativa = 1; ; tentativa++) {
+    const n = await nova(c);
+    const visto = await n.evaluate(foto);
+    if (visto === esperado) return n;
+    if (tentativa === 5) { assert.equal(visto, esperado, 'dados salvos devem aparecer ao reabrir o app'); }
+    await n.close();
+    await new Promise(r => setTimeout(r, 500));
+  }
 }
 
 async function criarTicket(page, d) {
@@ -46,9 +58,11 @@ async function criarTicket(page, d) {
 }
 
 // --- modo local ---
-// Perfil gravado em disco (como o navegador real): o perfil temporário em memória do Chromium às vezes perde o localStorage ao recarregar.
-const perfil = mkdtempSync(path.join(os.tmpdir(), 'smoke-perfil-'));
-const ctx = await chromium.launchPersistentContext(perfil, { viewport: { width: 1400, height: 850 }, deviceScaleFactor: shot ? 2 : 1 });
+const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 }, deviceScaleFactor: shot ? 2 : 1 });
+// Aba "guarda" na mesma origem (file://) aberta o teste todo: no perfil temporário do Chromium,
+// fechar a última aba da origem descarta o localStorage — num navegador real ele fica em disco.
+const guarda = await ctx.newPage();
+await guarda.goto('file://' + path.resolve('test/guarda.html'));
 let page = await nova(ctx);
 assert.match(await page.locator('#banner').innerText(), /navegador/i);
 
@@ -243,7 +257,5 @@ const p2 = await nova(ctx2, { semApi: false });
 assert.match(await p2.locator('#banner').innerText(), /onde salvar/i);
 
 assert.deepEqual(erros, []);
-await ctx.close();
 await browser.close();
-rmSync(perfil, { recursive: true, force: true });
 console.log('SMOKE OK');
