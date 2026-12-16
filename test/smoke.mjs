@@ -19,6 +19,7 @@ async function nova(ctx, { semApi = true } = {}) {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.__copiado = t; } } });
   }, semApi);
   await page.goto(url);
+  await page.locator('#banner').waitFor({ state: 'visible' }); // app terminou de carregar
   return page;
 }
 
@@ -91,6 +92,7 @@ if (shot) await page.screenshot({ path: shot + '-mensagens.png' });
 
 // recarregar mantém dados
 await page.reload();
+await page.locator('#banner').waitFor({ state: 'visible' });
 assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 1);
 await page.click('.subaba[data-status=""]');
 assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 2);
@@ -126,7 +128,6 @@ await page.fill('#busca', '');
 
 // --- I2: segunda aba fica somente leitura ---
 const outra = await nova(ctx);
-await outra.waitForTimeout(300);
 assert.match(await outra.locator('#banner').innerText(), /outra aba/i);
 await outra.close();
 
