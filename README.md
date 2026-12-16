@@ -13,6 +13,7 @@ Dica: salve o HTML nos favoritos do navegador para abrir rápido.
 ## Atalhos
 - `Ctrl+Enter` — adiciona o andamento
 - `/` — vai para a busca
+- Botão 🌙/☀️ no topo — alterna o modo noturno (a escolha fica salva)
 
 ## Seus dados
 - Ficam no `tickets.json` e também numa cópia dentro do navegador.

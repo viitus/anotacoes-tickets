@@ -131,6 +131,22 @@ const outra = await nova(ctx);
 assert.match(await outra.locator('#banner').innerText(), /outra aba/i);
 await outra.close();
 
+
+// --- modo noturno: alterna, muda cores e persiste ---
+await page.click('#aba-tickets');
+const fundo = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+const claro = await fundo();
+await page.click('#btn-tema');
+assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'escuro');
+assert.notEqual(await fundo(), claro);
+if (shot) await page.screenshot({ path: shot + '-escuro.png' });
+await page.reload();
+await page.locator('#banner').waitFor({ state: 'visible' });
+assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'escuro');
+await page.click('#btn-tema');
+assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
+assert.equal(await fundo(), claro);
+
 // --- modo arquivo: banner pede para escolher onde salvar ---
 const ctx2 = await browser.newContext();
 const p2 = await nova(ctx2, { semApi: false });

@@ -337,6 +337,20 @@ export function iniciarApp({ win, doc, storage }) {
   $('#filtro-modulo').addEventListener('change', (ev) => { ui.modulo = ev.target.value; renderLista(); });
   $('#filtro-urgencia').addEventListener('change', (ev) => { ui.urgencia = ev.target.value; renderLista(); });
 
+  // Modo noturno: a escolha fica salva neste navegador.
+  const raiz = doc.documentElement, btnTema = $('#btn-tema');
+  function mostrarTema() {
+    const escuro = raiz.dataset.tema === 'escuro';
+    btnTema.textContent = escuro ? '☀️' : '🌙';
+    btnTema.title = escuro ? 'Mudar para modo claro' : 'Mudar para modo noturno';
+  }
+  btnTema.addEventListener('click', () => {
+    raiz.dataset.tema = raiz.dataset.tema === 'escuro' ? 'claro' : 'escuro';
+    try { win.localStorage.setItem('tickets-app-tema', raiz.dataset.tema); } catch { /* sem persistência */ }
+    mostrarTema();
+  });
+  mostrarTema();
+
   const fecharMenu = () => { $('.menu-dados').open = false; };
   $('#btn-criar-arquivo').addEventListener('click', () => { fecharMenu(); criarArquivo(); });
   $('#btn-abrir-arquivo').addEventListener('click', () => { fecharMenu(); abrirArquivo(); });

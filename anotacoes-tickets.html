@@ -4,13 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anotações de Tickets</title>
+<script>
+  // Aplica o tema antes de desenhar a página (evita "piscar" claro).
+  try {
+    const t = localStorage.getItem('tickets-app-tema');
+    document.documentElement.dataset.tema = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro');
+  } catch { document.documentElement.dataset.tema = 'claro'; }
+</script>
 <style>
 :root {
   --bg: #f4f5f7; --painel: #fff; --borda: #e2e4e9; --texto: #1f2430; --suave: #6b7280;
   --primaria: #2f5bd3; --primaria-bg: #e9efff;
+  --hover: #f0f1f4; --hover-item: #fafbfc; --campo: #fff; --desab: #b5b9c2; --texto-msg: #3a4150;
+  --banner-bg: #fff8e1; --banner-borda: #f1e2a8;
   --u-baixa: #6b7280; --u-media: #2563eb; --u-alta: #ea580c; --u-critica: #dc2626;
+  color-scheme: light;
   font-family: system-ui, "Segoe UI", Roboto, sans-serif; font-size: 14px; color: var(--texto);
 }
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+  --bg: #15181e; --painel: #1e222a; --borda: #333945; --texto: #e3e6ec; --suave: #9aa1ad;
+  --primaria: #5b82f0; --primaria-bg: #26304a;
+  --hover: #2a2f39; --hover-item: #232832; --campo: #171a20; --desab: #5c6370; --texto-msg: #c5cad3;
+  --banner-bg: #3a3320; --banner-borda: #5a4d26;
+  --u-baixa: #7d8592; --u-media: #3b74f0; --u-alta: #e8691c; --u-critica: #e5484d;
+}
+.btn-tema { font-size: 16px; line-height: 1; padding: 5px 9px; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); height: 100vh; display: flex; flex-direction: column; }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -21,9 +40,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .abas { display: flex; gap: 4px; }
 .aba { border: 0; background: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; color: var(--suave); }
 .aba.ativa { background: var(--primaria-bg); color: var(--primaria); font-weight: 600; }
-#busca { flex: 1; min-width: 200px; padding: 7px 10px; border: 1px solid var(--borda); border-radius: 6px; }
+#busca { flex: 1; min-width: 200px; padding: 7px 10px; border: 1px solid var(--borda); border-radius: 6px; background: var(--campo); }
 .btn { border: 1px solid var(--borda); background: var(--painel); padding: 6px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
-.btn:hover { background: #f0f1f4; }
+.btn:hover { background: var(--hover); }
 .btn.primario { background: var(--primaria); border-color: var(--primaria); color: #fff; }
 .btn.primario:hover { filter: brightness(1.08); }
 .btn.perigo { color: var(--u-critica); }
@@ -37,10 +56,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .menu { position: absolute; right: 0; top: 110%; background: var(--painel); border: 1px solid var(--borda); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 6px; z-index: 10; min-width: 220px; }
 .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 5px; cursor: pointer; }
 .menu button:hover { background: var(--bg); }
-.menu button:disabled { color: #b5b9c2; cursor: default; }
+.menu button:disabled { color: var(--desab); cursor: default; }
 .menu hr { border: 0; border-top: 1px solid var(--borda); margin: 4px 0; }
 
-.banner { padding: 8px 16px; background: #fff8e1; border-bottom: 1px solid #f1e2a8; display: flex; gap: 10px; align-items: center; }
+.banner { padding: 8px 16px; background: var(--banner-bg); border-bottom: 1px solid var(--banner-borda); display: flex; gap: 10px; align-items: center; }
 
 .view { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px 16px; }
 .coluna-lista { width: 46%; min-width: 380px; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
@@ -49,10 +68,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .subaba.ativa { color: var(--primaria); border-bottom-color: var(--primaria); font-weight: 600; }
 .subaba .qtd { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: var(--bg); font-size: 12px; }
 .filtros { display: flex; gap: 14px; padding: 8px 12px; border-bottom: 1px solid var(--borda); color: var(--suave); }
-.filtros select { margin-left: 4px; padding: 3px 6px; border: 1px solid var(--borda); border-radius: 5px; }
+.filtros select { margin-left: 4px; padding: 3px 6px; border: 1px solid var(--borda); border-radius: 5px; background: var(--campo); }
 .lista-tickets { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
 .ticket-item { padding: 10px 12px 10px 14px; border-bottom: 1px solid var(--borda); cursor: pointer; border-left: 4px solid transparent; }
-.ticket-item:hover { background: #fafbfc; }
+.ticket-item:hover { background: var(--hover-item); }
 .ticket-item.selecionado { background: var(--primaria-bg); }
 .ticket-item .l1 { display: flex; gap: 8px; align-items: center; }
 .ticket-item .num { font-weight: 700; }
@@ -72,7 +91,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 14px; }
 .grade label, .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--suave); }
 .grade .largo { grid-column: span 2; }
-.grade input, .grade select, .form input, .form select, .form textarea { padding: 6px 8px; border: 1px solid var(--borda); border-radius: 6px; font-size: 14px; color: var(--texto); background: #fff; }
+.grade input, .grade select, .form input, .form select, .form textarea { padding: 6px 8px; border: 1px solid var(--borda); border-radius: 6px; font-size: 14px; color: var(--texto); background: var(--campo); }
 .status-botoes { display: flex; gap: 6px; margin-bottom: 16px; }
 .btn-status.ativo { background: var(--primaria); color: #fff; border-color: var(--primaria); }
 .novo-and { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
@@ -81,7 +100,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .novo-and .linha { display: flex; justify-content: space-between; align-items: center; }
 .timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--borda); }
 .andamento { position: relative; padding: 0 0 14px 12px; }
-.andamento::before { content: ""; position: absolute; left: -21px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--primaria); border: 2px solid #fff; }
+.andamento::before { content: ""; position: absolute; left: -21px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--primaria); border: 2px solid var(--painel); }
 .andamento.auto::before { background: var(--suave); }
 .andamento .quando { font-size: 12px; color: var(--suave); display: flex; gap: 8px; align-items: center; }
 .andamento .quando .acoes-and { visibility: hidden; display: flex; gap: 4px; }
@@ -93,10 +112,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .lista-mensagens { list-style: none; margin: 0; padding: 0; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-content: start; overflow: auto; }
 .mensagem { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .mensagem h3 { margin: 0; font-size: 15px; }
-.mensagem .txt { white-space: pre-wrap; color: #3a4150; max-height: 180px; overflow: auto; font-size: 13px; }
+.mensagem .txt { white-space: pre-wrap; color: var(--texto-msg); max-height: 180px; overflow: auto; font-size: 13px; }
 .mensagem .acoes { display: flex; gap: 6px; margin-top: auto; }
 
-dialog { border: 0; border-radius: 12px; padding: 0; box-shadow: 0 20px 50px rgba(0,0,0,.25); width: min(520px, 92vw); }
+dialog { background: var(--painel); color: var(--texto); border: 0; border-radius: 12px; padding: 0; box-shadow: 0 20px 50px rgba(0,0,0,.25); width: min(520px, 92vw); }
 dialog::backdrop { background: rgba(20,25,40,.35); }
 .form { display: flex; flex-direction: column; gap: 10px; padding: 20px; }
 .form h2 { margin: 0 0 4px; font-size: 18px; }
@@ -127,6 +146,7 @@ dialog::backdrop { background: rgba(20,25,40,.35); }
       <button id="btn-importar">Importar backup…</button>
     </div>
   </details>
+  <button id="btn-tema" class="btn btn-tema" title="Alternar modo noturno"></button>
   <span id="status-salvo" class="status-salvo"></span>
   <input id="input-importar" type="file" accept=".json,application/json" hidden>
 </header>
@@ -848,6 +868,20 @@ function iniciarApp({ win, doc, storage }) {
   $('#filtro-urgencia').append(...opcoes(M.URGENCIAS));
   $('#filtro-modulo').addEventListener('change', (ev) => { ui.modulo = ev.target.value; renderLista(); });
   $('#filtro-urgencia').addEventListener('change', (ev) => { ui.urgencia = ev.target.value; renderLista(); });
+
+  // Modo noturno: a escolha fica salva neste navegador.
+  const raiz = doc.documentElement, btnTema = $('#btn-tema');
+  function mostrarTema() {
+    const escuro = raiz.dataset.tema === 'escuro';
+    btnTema.textContent = escuro ? '☀️' : '🌙';
+    btnTema.title = escuro ? 'Mudar para modo claro' : 'Mudar para modo noturno';
+  }
+  btnTema.addEventListener('click', () => {
+    raiz.dataset.tema = raiz.dataset.tema === 'escuro' ? 'claro' : 'escuro';
+    try { win.localStorage.setItem('tickets-app-tema', raiz.dataset.tema); } catch { /* sem persistência */ }
+    mostrarTema();
+  });
+  mostrarTema();
 
   const fecharMenu = () => { $('.menu-dados').open = false; };
   $('#btn-criar-arquivo').addEventListener('click', () => { fecharMenu(); criarArquivo(); });

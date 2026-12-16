@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anotações de Tickets</title>
+<script>
+  // Aplica o tema antes de desenhar a página (evita "piscar" claro).
+  try {
+    const t = localStorage.getItem('tickets-app-tema');
+    document.documentElement.dataset.tema = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro');
+  } catch { document.documentElement.dataset.tema = 'claro'; }
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -25,6 +32,7 @@
       <button id="btn-importar">Importar backup…</button>
     </div>
   </details>
+  <button id="btn-tema" class="btn btn-tema" title="Alternar modo noturno"></button>
   <span id="status-salvo" class="status-salvo"></span>
   <input id="input-importar" type="file" accept=".json,application/json" hidden>
 </header>
