@@ -48,7 +48,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .banner { padding: 8px 16px; background: var(--banner-bg); border-bottom: 1px solid var(--banner-borda); display: flex; gap: 10px; align-items: center; }
 
 .view { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px 16px; }
-.coluna-lista { width: 46%; min-width: 380px; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+#view-tickets { gap: 0; }
+.coluna-lista { width: var(--lista-larg, 46%); min-width: 280px; max-width: calc(100% - 300px); flex: none; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
 .subabas { display: flex; border-bottom: 1px solid var(--borda); }
 .subaba { flex: 1; border: 0; background: none; padding: 9px 4px; cursor: pointer; color: var(--suave); border-bottom: 2px solid transparent; }
 .subaba.ativa { color: var(--primaria); border-bottom-color: var(--primaria); font-weight: 600; }
@@ -71,7 +72,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ticket-item[class*="u-"] { border-left-color: var(--u); }
 .tag { font-size: 12px; padding: 1px 7px; border-radius: 5px; background: var(--bg); border: 1px solid var(--borda); }
 
-.detalhe { flex: 1; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: auto; padding: 16px 18px; }
+.detalhe { flex: 1; min-width: 0; min-height: 0; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: auto; padding: 16px 18px; }
 .detalhe h2 { margin: 0; font-size: 18px; display: flex; gap: 10px; align-items: center; }
 .cab-detalhe { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 14px; }
@@ -81,7 +82,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .status-botoes { display: flex; gap: 6px; margin-bottom: 16px; }
 .btn-status.ativo { background: var(--primaria); color: #fff; border-color: var(--primaria); }
 .novo-and { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
-.novo-and textarea { width: 100%; min-height: 70px; padding: 8px; border: 1px solid var(--borda); border-radius: 6px; resize: vertical; }
+.novo-and textarea { width: 100%; min-height: 50px; height: var(--and-alt, 70px); background: var(--campo); padding: 8px; border: 1px solid var(--borda); border-radius: 6px; resize: vertical; }
 .novo-and .dica { font-size: 12px; color: var(--suave); }
 .novo-and .linha { display: flex; justify-content: space-between; align-items: center; }
 .timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--borda); }
@@ -93,7 +94,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .andamento:hover .acoes-and { visibility: visible; }
 .andamento .txt { white-space: pre-wrap; margin-top: 2px; word-break: break-word; }
 .andamento.auto .txt { color: var(--suave); font-style: italic; }
-.andamento textarea { width: 100%; min-height: 60px; margin-top: 4px; }
+.andamento textarea { width: 100%; min-height: 60px; margin-top: 4px; padding: 8px; border: 1px solid var(--borda); border-radius: 6px; background: var(--campo); resize: vertical; }
 
 .lista-mensagens { list-style: none; margin: 0; padding: 0; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-content: start; overflow: auto; }
 .mensagem { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -133,3 +134,26 @@ dialog::backdrop { background: rgba(20,25,40,.35); }
 .btn-ordem { border: 0; background: none; color: var(--suave); font-size: 12px; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
 .btn-ordem:hover { background: var(--hover); }
 .btn-ordem.ativo { color: var(--primaria); background: var(--primaria-bg); }
+
+/* Divisor arrastável entre lista e anotações */
+.divisor { flex: none; width: 12px; cursor: col-resize; position: relative; touch-action: none; }
+.divisor::after { content: ""; position: absolute; inset: 30% 5px; border-radius: 2px; background: transparent; transition: background .15s; }
+.divisor:hover::after, .divisor:focus-visible::after, .divisor.arrastando::after { background: var(--borda); }
+.divisor:focus-visible { outline: none; }
+body.redimensionando { user-select: none; }
+
+/* Janela "em pé" (mais alta que larga): componentes um acima do outro */
+@media (orientation: portrait) {
+  .topo { flex-wrap: wrap; row-gap: 8px; }
+  #busca { order: 10; flex-basis: 100%; min-width: 0; }
+  .view { padding: 10px; }
+  #view-tickets { flex-direction: column; }
+  .coluna-lista { width: auto; min-width: 0; max-width: none; height: var(--lista-alt, 40%); min-height: 120px; max-height: calc(100% - 160px); }
+  .divisor { width: auto; height: 12px; cursor: row-resize; }
+  .divisor::after { inset: 5px 30%; }
+}
+@media (max-width: 560px) {
+  .grade { grid-template-columns: 1fr; }
+  .grade .largo { grid-column: auto; }
+  .lista-mensagens { grid-template-columns: 1fr; }
+}

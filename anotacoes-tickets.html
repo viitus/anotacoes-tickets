@@ -62,7 +62,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .banner { padding: 8px 16px; background: var(--banner-bg); border-bottom: 1px solid var(--banner-borda); display: flex; gap: 10px; align-items: center; }
 
 .view { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px 16px; }
-.coluna-lista { width: 46%; min-width: 380px; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+#view-tickets { gap: 0; }
+.coluna-lista { width: var(--lista-larg, 46%); min-width: 280px; max-width: calc(100% - 300px); flex: none; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
 .subabas { display: flex; border-bottom: 1px solid var(--borda); }
 .subaba { flex: 1; border: 0; background: none; padding: 9px 4px; cursor: pointer; color: var(--suave); border-bottom: 2px solid transparent; }
 .subaba.ativa { color: var(--primaria); border-bottom-color: var(--primaria); font-weight: 600; }
@@ -85,7 +86,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ticket-item[class*="u-"] { border-left-color: var(--u); }
 .tag { font-size: 12px; padding: 1px 7px; border-radius: 5px; background: var(--bg); border: 1px solid var(--borda); }
 
-.detalhe { flex: 1; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: auto; padding: 16px 18px; }
+.detalhe { flex: 1; min-width: 0; min-height: 0; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: auto; padding: 16px 18px; }
 .detalhe h2 { margin: 0; font-size: 18px; display: flex; gap: 10px; align-items: center; }
 .cab-detalhe { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 14px; }
@@ -95,7 +96,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .status-botoes { display: flex; gap: 6px; margin-bottom: 16px; }
 .btn-status.ativo { background: var(--primaria); color: #fff; border-color: var(--primaria); }
 .novo-and { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
-.novo-and textarea { width: 100%; min-height: 70px; padding: 8px; border: 1px solid var(--borda); border-radius: 6px; resize: vertical; }
+.novo-and textarea { width: 100%; min-height: 50px; height: var(--and-alt, 70px); background: var(--campo); padding: 8px; border: 1px solid var(--borda); border-radius: 6px; resize: vertical; }
 .novo-and .dica { font-size: 12px; color: var(--suave); }
 .novo-and .linha { display: flex; justify-content: space-between; align-items: center; }
 .timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--borda); }
@@ -107,7 +108,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .andamento:hover .acoes-and { visibility: visible; }
 .andamento .txt { white-space: pre-wrap; margin-top: 2px; word-break: break-word; }
 .andamento.auto .txt { color: var(--suave); font-style: italic; }
-.andamento textarea { width: 100%; min-height: 60px; margin-top: 4px; }
+.andamento textarea { width: 100%; min-height: 60px; margin-top: 4px; padding: 8px; border: 1px solid var(--borda); border-radius: 6px; background: var(--campo); resize: vertical; }
 
 .lista-mensagens { list-style: none; margin: 0; padding: 0; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-content: start; overflow: auto; }
 .mensagem { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -147,6 +148,29 @@ dialog::backdrop { background: rgba(20,25,40,.35); }
 .btn-ordem { border: 0; background: none; color: var(--suave); font-size: 12px; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
 .btn-ordem:hover { background: var(--hover); }
 .btn-ordem.ativo { color: var(--primaria); background: var(--primaria-bg); }
+
+/* Divisor arrastável entre lista e anotações */
+.divisor { flex: none; width: 12px; cursor: col-resize; position: relative; touch-action: none; }
+.divisor::after { content: ""; position: absolute; inset: 30% 5px; border-radius: 2px; background: transparent; transition: background .15s; }
+.divisor:hover::after, .divisor:focus-visible::after, .divisor.arrastando::after { background: var(--borda); }
+.divisor:focus-visible { outline: none; }
+body.redimensionando { user-select: none; }
+
+/* Janela "em pé" (mais alta que larga): componentes um acima do outro */
+@media (orientation: portrait) {
+  .topo { flex-wrap: wrap; row-gap: 8px; }
+  #busca { order: 10; flex-basis: 100%; min-width: 0; }
+  .view { padding: 10px; }
+  #view-tickets { flex-direction: column; }
+  .coluna-lista { width: auto; min-width: 0; max-width: none; height: var(--lista-alt, 40%); min-height: 120px; max-height: calc(100% - 160px); }
+  .divisor { width: auto; height: 12px; cursor: row-resize; }
+  .divisor::after { inset: 5px 30%; }
+}
+@media (max-width: 560px) {
+  .grade { grid-template-columns: 1fr; }
+  .grade .largo { grid-column: auto; }
+  .lista-mensagens { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
@@ -192,6 +216,7 @@ dialog::backdrop { background: rgba(20,25,40,.35); }
     </div>
     <ul id="lista-tickets" class="lista-tickets"></ul>
   </section>
+  <div id="divisor" class="divisor" role="separator" tabindex="0" title="Arraste para ajustar o tamanho (duplo clique volta ao padrão)"></div>
   <section id="detalhe" class="detalhe"></section>
 </main>
 
@@ -980,6 +1005,7 @@ function iniciarApp({ win, doc, storage }) {
       const salvar = () => { ui.editandoAnd = null; aplicar(e => M.editarAndamento(e, t.id, a.id, ta.value)); };
       ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.ctrlKey) salvar(); if (ev.key === 'Escape') { ui.editandoAnd = null; renderDetalhe(); } });
       if (ui.focarEdicao) { ui.focarEdicao = false; setTimeout(() => ta.focus()); }
+      setTimeout(() => { if (!ta.style.height) ta.style.height = Math.min(400, Math.max(60, ta.scrollHeight + 2)) + 'px'; });
       return h('li', { class: 'andamento' }, h('div', { class: 'quando' }, fmtData(a.em)), ta,
         h('div', { class: 'acoes-and', style: 'visibility:visible;display:flex;gap:4px;margin-top:4px' },
           h('button', { class: 'btn primario pequeno', onclick: salvar }, 'Salvar'),
@@ -1112,6 +1138,56 @@ function iniciarApp({ win, doc, storage }) {
     mostrarTema();
   });
   mostrarTema();
+
+  // Tamanhos ajustáveis (lista × anotações e caixa de novo andamento), lembrados neste navegador.
+  const PREF_TAM = { larg: 'tickets-app-lista-larg', alt: 'tickets-app-lista-alt', and: 'tickets-app-and-alt' };
+  const salvarPref = (k, v) => { try { v == null ? win.localStorage.removeItem(k) : win.localStorage.setItem(k, v); } catch { /* sem persistência */ } };
+  function aplicarTamanhos() {
+    const larg = parseFloat(lerPref(PREF_TAM.larg)), alt = parseFloat(lerPref(PREF_TAM.alt)), and = parseFloat(lerPref(PREF_TAM.and));
+    larg > 0 ? raiz.style.setProperty('--lista-larg', larg + '%') : raiz.style.removeProperty('--lista-larg');
+    alt > 0 ? raiz.style.setProperty('--lista-alt', alt + '%') : raiz.style.removeProperty('--lista-alt');
+    and > 0 ? raiz.style.setProperty('--and-alt', and + 'px') : raiz.style.removeProperty('--and-alt');
+  }
+  aplicarTamanhos();
+  const emPe = () => win.matchMedia('(orientation: portrait)').matches;
+  const divisor = $('#divisor'), viewT = $('#view-tickets');
+  function definirDivisao(pct) {
+    const p = Math.round(Math.min(85, Math.max(15, pct)) * 10) / 10;
+    salvarPref(emPe() ? PREF_TAM.alt : PREF_TAM.larg, p);
+    aplicarTamanhos();
+  }
+  function pctAtual() {
+    const v = viewT.getBoundingClientRect(), l = $('.coluna-lista').getBoundingClientRect();
+    return emPe() ? (l.height / v.height) * 100 : (l.width / v.width) * 100;
+  }
+  divisor.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    divisor.classList.add('arrastando'); doc.body.classList.add('redimensionando');
+    const mover = (e) => {
+      const v = viewT.getBoundingClientRect();
+      definirDivisao(emPe() ? ((e.clientY - v.top) / v.height) * 100 : ((e.clientX - v.left) / v.width) * 100);
+    };
+    const soltar = () => {
+      divisor.classList.remove('arrastando'); doc.body.classList.remove('redimensionando');
+      win.removeEventListener('pointermove', mover); win.removeEventListener('pointerup', soltar); win.removeEventListener('pointercancel', soltar);
+    };
+    win.addEventListener('pointermove', mover);
+    win.addEventListener('pointerup', soltar); win.addEventListener('pointercancel', soltar);
+  });
+  divisor.addEventListener('dblclick', () => { salvarPref(emPe() ? PREF_TAM.alt : PREF_TAM.larg, null); aplicarTamanhos(); });
+  divisor.addEventListener('keydown', (ev) => {
+    const passo = { ArrowLeft: -2, ArrowUp: -2, ArrowRight: 2, ArrowDown: 2 }[ev.key];
+    if (passo) { ev.preventDefault(); definirDivisao(pctAtual() + passo); }
+  });
+  // Caixa de novo andamento: ao soltar depois de arrastar o canto, guarda a altura.
+  doc.addEventListener('pointerdown', (ev) => {
+    const ta = ev.target.closest?.('#novo-andamento');
+    if (!ta) return;
+    const antes = ta.offsetHeight;
+    doc.addEventListener('pointerup', () => {
+      if (ta.offsetHeight !== antes && ta.offsetHeight > 0) { salvarPref(PREF_TAM.and, ta.offsetHeight); ta.style.removeProperty('height'); aplicarTamanhos(); }
+    }, { once: true });
+  });
 
   const fecharMenu = () => { $('.menu-dados').open = false; };
   $('#btn-criar-arquivo').addEventListener('click', () => { fecharMenu(); criarArquivo(); });

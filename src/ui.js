@@ -314,6 +314,7 @@ export function iniciarApp({ win, doc, storage }) {
       const salvar = () => { ui.editandoAnd = null; aplicar(e => M.editarAndamento(e, t.id, a.id, ta.value)); };
       ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.ctrlKey) salvar(); if (ev.key === 'Escape') { ui.editandoAnd = null; renderDetalhe(); } });
       if (ui.focarEdicao) { ui.focarEdicao = false; setTimeout(() => ta.focus()); }
+      setTimeout(() => { if (!ta.style.height) ta.style.height = Math.min(400, Math.max(60, ta.scrollHeight + 2)) + 'px'; });
       return h('li', { class: 'andamento' }, h('div', { class: 'quando' }, fmtData(a.em)), ta,
         h('div', { class: 'acoes-and', style: 'visibility:visible;display:flex;gap:4px;margin-top:4px' },
           h('button', { class: 'btn primario pequeno', onclick: salvar }, 'Salvar'),
@@ -446,6 +447,56 @@ export function iniciarApp({ win, doc, storage }) {
     mostrarTema();
   });
   mostrarTema();
+
+  // Tamanhos ajustáveis (lista × anotações e caixa de novo andamento), lembrados neste navegador.
+  const PREF_TAM = { larg: 'tickets-app-lista-larg', alt: 'tickets-app-lista-alt', and: 'tickets-app-and-alt' };
+  const salvarPref = (k, v) => { try { v == null ? win.localStorage.removeItem(k) : win.localStorage.setItem(k, v); } catch { /* sem persistência */ } };
+  function aplicarTamanhos() {
+    const larg = parseFloat(lerPref(PREF_TAM.larg)), alt = parseFloat(lerPref(PREF_TAM.alt)), and = parseFloat(lerPref(PREF_TAM.and));
+    larg > 0 ? raiz.style.setProperty('--lista-larg', larg + '%') : raiz.style.removeProperty('--lista-larg');
+    alt > 0 ? raiz.style.setProperty('--lista-alt', alt + '%') : raiz.style.removeProperty('--lista-alt');
+    and > 0 ? raiz.style.setProperty('--and-alt', and + 'px') : raiz.style.removeProperty('--and-alt');
+  }
+  aplicarTamanhos();
+  const emPe = () => win.matchMedia('(orientation: portrait)').matches;
+  const divisor = $('#divisor'), viewT = $('#view-tickets');
+  function definirDivisao(pct) {
+    const p = Math.round(Math.min(85, Math.max(15, pct)) * 10) / 10;
+    salvarPref(emPe() ? PREF_TAM.alt : PREF_TAM.larg, p);
+    aplicarTamanhos();
+  }
+  function pctAtual() {
+    const v = viewT.getBoundingClientRect(), l = $('.coluna-lista').getBoundingClientRect();
+    return emPe() ? (l.height / v.height) * 100 : (l.width / v.width) * 100;
+  }
+  divisor.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault();
+    divisor.classList.add('arrastando'); doc.body.classList.add('redimensionando');
+    const mover = (e) => {
+      const v = viewT.getBoundingClientRect();
+      definirDivisao(emPe() ? ((e.clientY - v.top) / v.height) * 100 : ((e.clientX - v.left) / v.width) * 100);
+    };
+    const soltar = () => {
+      divisor.classList.remove('arrastando'); doc.body.classList.remove('redimensionando');
+      win.removeEventListener('pointermove', mover); win.removeEventListener('pointerup', soltar); win.removeEventListener('pointercancel', soltar);
+    };
+    win.addEventListener('pointermove', mover);
+    win.addEventListener('pointerup', soltar); win.addEventListener('pointercancel', soltar);
+  });
+  divisor.addEventListener('dblclick', () => { salvarPref(emPe() ? PREF_TAM.alt : PREF_TAM.larg, null); aplicarTamanhos(); });
+  divisor.addEventListener('keydown', (ev) => {
+    const passo = { ArrowLeft: -2, ArrowUp: -2, ArrowRight: 2, ArrowDown: 2 }[ev.key];
+    if (passo) { ev.preventDefault(); definirDivisao(pctAtual() + passo); }
+  });
+  // Caixa de novo andamento: ao soltar depois de arrastar o canto, guarda a altura.
+  doc.addEventListener('pointerdown', (ev) => {
+    const ta = ev.target.closest?.('#novo-andamento');
+    if (!ta) return;
+    const antes = ta.offsetHeight;
+    doc.addEventListener('pointerup', () => {
+      if (ta.offsetHeight !== antes && ta.offsetHeight > 0) { salvarPref(PREF_TAM.and, ta.offsetHeight); ta.style.removeProperty('height'); aplicarTamanhos(); }
+    }, { once: true });
+  });
 
   const fecharMenu = () => { $('.menu-dados').open = false; };
   $('#btn-criar-arquivo').addEventListener('click', () => { fecharMenu(); criarArquivo(); });

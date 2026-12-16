@@ -251,6 +251,47 @@ assert.doesNotMatch(await page.locator('#detalhe').innerText(), /\b(null|undefin
   await ctx3.close();
 }
 
+// --- layout responsivo e tamanhos ajustáveis ---
+{
+  const ctx4 = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await (await ctx4.newPage()).goto('file://' + path.resolve('test/guarda.html')); // mantém o armazenamento vivo entre aberturas
+  const p4 = await nova(ctx4);
+  await criarTicket(p4, { numero: '900', cliente: 'C', titulo: 'T', modulo: 'Notas', urgencia: 'Baixa' });
+  const caixa = (s) => p4.locator(s).boundingBox();
+  // janela deitada: lado a lado
+  let l = await caixa('.coluna-lista'), d = await caixa('#detalhe');
+  assert.ok(d.x >= l.x + l.width && Math.abs(d.y - l.y) < 2, 'lado a lado');
+  // arrastar o divisor muda a largura e fica salvo
+  const dv = await caixa('#divisor');
+  await p4.mouse.move(dv.x + dv.width / 2, dv.y + dv.height / 2);
+  await p4.mouse.down(); await p4.mouse.move(400, dv.y + dv.height / 2, { steps: 5 }); await p4.mouse.up();
+  const larg = (await caixa('.coluna-lista')).width;
+  assert.ok(Math.abs(larg - 400 + 16) < 30, 'divisor ajusta a largura: ' + larg);
+  // caixa de novo andamento: arrastar o canto muda a altura e fica salva
+  const ta = await caixa('#novo-andamento');
+  await p4.mouse.move(ta.x + ta.width - 3, ta.y + ta.height - 3);
+  await p4.mouse.down(); await p4.mouse.move(ta.x + ta.width - 3, ta.y + ta.height + 80, { steps: 5 }); await p4.mouse.up();
+  const altAnd = (await caixa('#novo-andamento')).height;
+  assert.ok(altAnd > ta.height + 50, 'caixa de andamento redimensionável: ' + altAnd);
+  // janela em pé: um acima do outro
+  await p4.setViewportSize({ width: 700, height: 1000 });
+  l = await caixa('.coluna-lista'); d = await caixa('#detalhe');
+  assert.ok(d.y >= l.y + l.height && Math.abs(d.x - l.x) < 2, 'empilhado');
+  assert.ok(l.width > 600 && d.width > 600, 'ocupam a largura toda');
+  // reabrir: tamanhos lembrados
+  await p4.setViewportSize({ width: 1200, height: 800 });
+  await p4.close();
+  const p5 = await nova(ctx4);
+  await p5.locator('#lista-tickets .ticket-item').first().click();
+  assert.ok(Math.abs((await p5.locator('.coluna-lista').boundingBox()).width - larg) < 3, 'largura lembrada');
+  assert.ok(Math.abs((await p5.locator('#novo-andamento').boundingBox()).height - altAnd) < 3, 'altura lembrada');
+  // duplo clique no divisor volta ao padrão (46%)
+  await p5.locator('#divisor').dblclick();
+  const v = await p5.locator('#view-tickets').boundingBox();
+  assert.ok(Math.abs((await p5.locator('.coluna-lista').boundingBox()).width - (v.width - 32) * 0.46) < 3, 'padrão restaurado');
+  await ctx4.close();
+}
+
 // --- modo arquivo: banner pede para escolher onde salvar ---
 const ctx2 = await browser.newContext();
 const p2 = await nova(ctx2, { semApi: false });

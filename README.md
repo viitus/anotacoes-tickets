@@ -25,6 +25,11 @@ Dica: salve o HTML nos favoritos do navegador para abrir rápido.
 - **📋 Copiar resumo** copia número, cliente, status e histórico, pronto para colar no chat ou e-mail.
 - Acima do histórico: `↓ Recentes primeiro` / `↑ Antigos primeiro` (vale também para o resumo; a escolha fica salva).
 
+## Tela e tamanhos
+- Com a janela mais alta que larga (ex.: navegador dividido na vertical), a lista fica em cima e as anotações embaixo.
+- Arraste a barra entre a lista e as anotações para ajustar o tamanho; duplo clique volta ao padrão. Também dá para usar as setas com a barra selecionada.
+- A caixa de novo andamento e a de edição podem ser esticadas pelo canto inferior direito; a altura da caixa de novo andamento fica lembrada.
+
 ## Seus dados
 - Ficam no `tickets.json` e também numa cópia dentro do navegador.
 - **Dados → Exportar backup** baixa uma cópia datada. Faça de vez em quando.
