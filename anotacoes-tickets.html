@@ -225,6 +225,8 @@ function novoId() {
 }
 
 const limpar = (s) => String(s ?? '').trim();
+// "#48213", " 48213 " e "48213" são o mesmo ticket.
+const limparNumero = (s) => limpar(s).replace(/^#+\s*/, '');
 
 function garantirNumeroUnico(estado, numero, ignorarId) {
   if (!numero) throw new Error('Informe o número do ticket');
@@ -239,7 +241,7 @@ function mapTicket(estado, id, fn) {
 }
 
 function criarTicket(estado, dados, agora = new Date()) {
-  const numero = limpar(dados.numero);
+  const numero = limparNumero(dados.numero);
   garantirNumeroUnico(estado, numero);
   const ticket = {
     id: novoId(),
@@ -259,7 +261,7 @@ function atualizarTicket(estado, id, campos) {
   const c = { ...campos };
   delete c.id; delete c.andamentos; delete c.status;
   if ('numero' in c) {
-    c.numero = limpar(c.numero);
+    c.numero = limparNumero(c.numero);
     garantirNumeroUnico(estado, c.numero, id);
   }
   for (const k of ['cliente', 'titulo']) if (k in c) c[k] = limpar(c[k]);
@@ -312,7 +314,7 @@ function ultimaAtividade(ticket) {
 }
 
 function filtrar(tickets, { status, modulo, urgencia, busca } = {}) {
-  const termos = normalizar(busca).split(/\s+/).filter(Boolean);
+  const termos = normalizar(busca).split(/\s+/).map(x => x.replace(/^#+/, '')).filter(Boolean);
   return tickets
     .filter(t => !status || t.status === status)
     .filter(t => !modulo || t.modulo === modulo)
@@ -361,6 +363,7 @@ function validarEstado(obj) {
       : ands.map(a => a.em).filter(ehData).sort()[0] ?? new Date().toISOString();
     return {
       ...t,
+      numero: limparNumero(t.numero),
       cliente: typeof t.cliente === 'string' ? t.cliente : '',
       titulo: typeof t.titulo === 'string' ? t.titulo : '',
       modulo: MODULOS.includes(t.modulo) ? t.modulo : MODULOS[0],
@@ -377,7 +380,7 @@ function validarEstado(obj) {
   return { ...obj, tickets, mensagens };
 }
 
-const M = { MODULOS, URGENCIAS, STATUS, estadoVazio, contador, novoId, limpar, garantirNumeroUnico, mapTicket, criarTicket, atualizarTicket, mudarStatus, addAndamento, editarAndamento, removerAndamento, removerTicket, normalizar, ultimaAtividade, filtrar, criarMensagem, atualizarMensagem, removerMensagem, validarEstado };
+const M = { MODULOS, URGENCIAS, STATUS, estadoVazio, contador, novoId, limpar, limparNumero, garantirNumeroUnico, mapTicket, criarTicket, atualizarTicket, mudarStatus, addAndamento, editarAndamento, removerAndamento, removerTicket, normalizar, ultimaAtividade, filtrar, criarMensagem, atualizarMensagem, removerMensagem, validarEstado };
 // Persistência: arquivo .json via File System Access API (Chrome/Edge/Vivaldi),
 // sempre espelhado no localStorage. Sem a API, só localStorage + exportar/importar.
 

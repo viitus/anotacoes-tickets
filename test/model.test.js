@@ -153,3 +153,25 @@ test('I4: validarEstado normaliza campos ausentes e filtrar não quebra', () => 
   assert.equal(M.filtrar(e.tickets, {}).length, 2);
   assert.throws(() => M.validarEstado({ versao: 1, tickets: [{ id: 'a', numero: 1 }], mensagens: [] }));
 });
+
+test('número com # é o mesmo ticket', () => {
+  let { estado, ticket } = M.criarTicket(M.estadoVazio(), { ...base, numero: ' #48213 ' }, t0);
+  assert.equal(ticket.numero, '48213');
+  assert.throws(() => M.criarTicket(estado, { ...base, numero: '48213' }, t1), /Ticket já existe/);
+  assert.throws(() => M.criarTicket(estado, { ...base, numero: '##48213' }, t1), /Ticket já existe/);
+  const r = M.criarTicket(estado, { ...base, numero: '500' }, t1);
+  assert.throws(() => M.atualizarTicket(r.estado, r.ticket.id, { numero: '#48213' }), /Ticket já existe/);
+  estado = M.atualizarTicket(r.estado, r.ticket.id, { numero: '#501' });
+  assert.equal(estado.tickets[1].numero, '501');
+  assert.throws(() => M.criarTicket(estado, { ...base, numero: '#' }, t1), /número/i);
+});
+
+test('busca com # encontra o ticket', () => {
+  const { estado } = M.criarTicket(M.estadoVazio(), { ...base, numero: '48213' }, t0);
+  assert.equal(M.filtrar(estado.tickets, { busca: '#48213' }).length, 1);
+});
+
+test('dados antigos com # no número são normalizados ao carregar', () => {
+  const e = M.validarEstado({ versao: 1, tickets: [{ id: 'a', numero: '#77', andamentos: [] }], mensagens: [] });
+  assert.equal(e.tickets[0].numero, '77');
+});

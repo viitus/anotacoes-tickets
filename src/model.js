@@ -14,6 +14,8 @@ export function novoId() {
 }
 
 const limpar = (s) => String(s ?? '').trim();
+// "#48213", " 48213 " e "48213" são o mesmo ticket.
+export const limparNumero = (s) => limpar(s).replace(/^#+\s*/, '');
 
 function garantirNumeroUnico(estado, numero, ignorarId) {
   if (!numero) throw new Error('Informe o número do ticket');
@@ -28,7 +30,7 @@ function mapTicket(estado, id, fn) {
 }
 
 export function criarTicket(estado, dados, agora = new Date()) {
-  const numero = limpar(dados.numero);
+  const numero = limparNumero(dados.numero);
   garantirNumeroUnico(estado, numero);
   const ticket = {
     id: novoId(),
@@ -48,7 +50,7 @@ export function atualizarTicket(estado, id, campos) {
   const c = { ...campos };
   delete c.id; delete c.andamentos; delete c.status;
   if ('numero' in c) {
-    c.numero = limpar(c.numero);
+    c.numero = limparNumero(c.numero);
     garantirNumeroUnico(estado, c.numero, id);
   }
   for (const k of ['cliente', 'titulo']) if (k in c) c[k] = limpar(c[k]);
@@ -101,7 +103,7 @@ export function ultimaAtividade(ticket) {
 }
 
 export function filtrar(tickets, { status, modulo, urgencia, busca } = {}) {
-  const termos = normalizar(busca).split(/\s+/).filter(Boolean);
+  const termos = normalizar(busca).split(/\s+/).map(x => x.replace(/^#+/, '')).filter(Boolean);
   return tickets
     .filter(t => !status || t.status === status)
     .filter(t => !modulo || t.modulo === modulo)
@@ -150,6 +152,7 @@ export function validarEstado(obj) {
       : ands.map(a => a.em).filter(ehData).sort()[0] ?? new Date().toISOString();
     return {
       ...t,
+      numero: limparNumero(t.numero),
       cliente: typeof t.cliente === 'string' ? t.cliente : '',
       titulo: typeof t.titulo === 'string' ? t.titulo : '',
       modulo: MODULOS.includes(t.modulo) ? t.modulo : MODULOS[0],
