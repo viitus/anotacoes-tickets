@@ -15,6 +15,16 @@ Dica: salve o HTML nos favoritos do navegador para abrir rápido.
 - `/` — vai para a busca
 - Botão 🌙/☀️ no topo — alterna o modo noturno (a escolha fica salva)
 
+## Lembretes e notificações
+- No ticket, defina um **⏰ Lembrete** (data/hora ou atalhos `Hoje 17h`, `Amanhã 9h`, `+2 dias` — finais de semana são pulados).
+- Lembretes vencidos sobem para o topo, aparecem no botão vermelho `⏰ N vencidos` e no título da aba: `(N) ⏰ …`.
+- **Dados → Ativar notificações** para receber o aviso do Windows na hora (com o app aberto, ex.: em aba fixa).
+- Fechar o ticket apaga o lembrete.
+
+## Resumo e histórico
+- **📋 Copiar resumo** copia número, cliente, status e histórico, pronto para colar no chat ou e-mail.
+- Acima do histórico: `↓ Recentes primeiro` / `↑ Antigos primeiro` (vale também para o resumo; a escolha fica salva).
+
 ## Seus dados
 - Ficam no `tickets.json` e também numa cópia dentro do navegador.
 - **Dados → Exportar backup** baixa uma cópia datada. Faça de vez em quando.

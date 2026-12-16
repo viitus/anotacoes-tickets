@@ -14,6 +14,7 @@ const js = [
   modelo,
   `const M = { ${nomesModelo.join(', ')} };`,
   modulo('storage.js'),
+  modulo('lembretes.js'),
   modulo('ui.js'),
   modulo('main.js'),
   '})();',

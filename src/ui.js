@@ -1,5 +1,6 @@
 // Interface. Todo texto do usuário entra via textContent/value (nunca innerHTML).
 import * as M from './model.js';
+import { criarAvisador } from './lembretes.js';
 
 export function iniciarApp({ win, doc, storage }) {
   const $ = (s) => doc.querySelector(s);
@@ -19,7 +20,19 @@ export function iniciarApp({ win, doc, storage }) {
   }
   const opcoes = (lista, sel) => lista.map(v => h('option', { value: v, selected: v === sel }, v));
   const pad = (n) => String(n).padStart(2, '0');
-  const fmtData = (iso) => { const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const fmtData = M.fmtData;
+  function etiquetaLembrete(t, agora = new Date()) {
+    const sit = M.situacaoLembrete(t, agora);
+    if (!sit) return null;
+    const d = new Date(t.lembrete);
+    let txt;
+    if (sit === 'vencido') {
+      const min = Math.floor((agora - d) / 60000);
+      txt = min < 1 ? 'venceu agora' : min < 60 ? `venceu há ${min} min` : min < 1440 ? `venceu há ${Math.floor(min / 60)}h` : `venceu há ${Math.floor(min / 1440)} dia(s)`;
+    } else if (sit === 'hoje') txt = `hoje ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    else txt = `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return h('span', { class: `etq-lembrete ${sit}`, title: 'Lembrete: ' + fmtData(t.lembrete) }, '⏰ ' + txt);
+  }
   const paraLocalInput = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
   let toastTimer;
@@ -33,8 +46,9 @@ export function iniciarApp({ win, doc, storage }) {
 
   // --- estado da interface ---
   let estado = M.estadoVazio();
-  const ui = { aba: 'tickets', status: 'Aberto', modulo: '', urgencia: '', busca: '', selecionado: null, editandoAnd: null, editTexto: '' };
+  const ui = { soVencidos: false, ordem: lerPref('tickets-app-ordem') === 'antigos' ? 'antigos' : 'recentes', aba: 'tickets', status: 'Aberto', modulo: '', urgencia: '', busca: '', selecionado: null, editandoAnd: null, editTexto: '' };
   const rascunhos = {}; // texto de novo andamento por ticket
+  function lerPref(k) { try { return win.localStorage.getItem(k); } catch { return null; } }
   let somenteLeitura = false;
   function podeEditar() {
     if (somenteLeitura) toast('Esta aba está somente para leitura: o app já está aberto em outra aba.');
@@ -144,7 +158,8 @@ export function iniciarApp({ win, doc, storage }) {
       b.classList.toggle('ativa', st === ui.status);
       b.replaceChildren(b.dataset.rotulo ??= b.textContent, h('span', { class: 'qtd' }, qtd));
     }
-    const lista = M.filtrar(estado.tickets, { ...filtrosBase(), status: ui.status });
+    const lista = M.filtrar(estado.tickets, ui.soVencidos ? { ...filtrosBase(), vencidos: true } : { ...filtrosBase(), status: ui.status });
+    for (const b of doc.querySelectorAll('.subaba')) if (ui.soVencidos) b.classList.remove('ativa');
     const ul = $('#lista-tickets');
     ul.replaceChildren(...lista.map(t => {
       const ult = t.andamentos[0];
@@ -153,11 +168,30 @@ export function iniciarApp({ win, doc, storage }) {
           h('span', { class: `badge u-${t.urgencia}` }, t.urgencia),
           h('span', { class: 'num' }, '#' + t.numero),
           h('span', { class: 'tit' }, [t.cliente, t.titulo].filter(Boolean).join(' — ')),
-          ui.status === '' ? h('span', { class: 'tag' }, t.status) : null,
+          etiquetaLembrete(t),
+          ui.status === '' || ui.soVencidos ? h('span', { class: 'tag' }, t.status) : null,
           h('span', { class: 'tag' }, t.modulo)),
         h('div', { class: 'l2' }, ult ? `Último: ${fmtData(ult.em)} ${ult.texto}` : `Aberto em ${fmtData(t.abertoEm)} — sem andamentos`));
     }));
     if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.tickets.length ? 'Nenhum ticket encontrado aqui.' : 'Nenhum ticket ainda. Clique em "+ Novo ticket".'));
+    atualizarAvisos();
+  }
+
+  // --- avisos de lembrete ---
+  const avisador = criarAvisador({ win, doc, tituloBase: 'Anotações de Tickets', aoClicar: (id) => {
+    if (ui.aba !== 'tickets') trocarAba('tickets');
+    ui.soVencidos = false; ui.status = ''; selecionar(id);
+  } });
+  function atualizarAvisos() {
+    const n = avisador.verificar(estado.tickets);
+    const b = $('#btn-vencidos');
+    b.hidden = n === 0 && !ui.soVencidos;
+    b.textContent = ui.soVencidos ? `⏰ ${n} vencido${n === 1 ? '' : 's'} ✕` : `⏰ ${n} vencido${n === 1 ? '' : 's'}`;
+    b.classList.toggle('ativo', ui.soVencidos);
+    const bn = $('#btn-notificacoes');
+    const p = avisador.permissao;
+    bn.disabled = p !== 'default';
+    bn.textContent = p === 'granted' ? 'Notificações ativadas ✓' : p === 'denied' ? 'Notificações bloqueadas no navegador' : p === 'indisponivel' ? 'Notificações indisponíveis' : 'Ativar notificações';
   }
 
   function selecionar(id) {
@@ -185,9 +219,15 @@ export function iniciarApp({ win, doc, storage }) {
       const tk = estado.tickets.find(x => x.id === t.id);
       cab.replaceChildren(
         h('h2', {}, h('span', { class: `badge u-${tk.urgencia}` }, tk.urgencia), '#' + tk.numero),
+        h('span', { class: 'acoes-cab' },
+        h('button', { id: 'btn-copiar-resumo', class: 'btn pequeno', title: 'Copia número, cliente, status e histórico para colar no chat/e-mail', onclick: async (ev) => {
+          const b = ev.currentTarget;
+          await copiar(M.resumoTicket(estado.tickets.find(x => x.id === t.id), ui.ordem));
+          b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = '📋 Copiar resumo'; }, 1200);
+        } }, '📋 Copiar resumo'),
         h('button', { class: 'btn perigo pequeno', onclick: () => {
           if (win.confirm(`Excluir o ticket #${tk.numero} e todo o histórico?`)) { ui.selecionado = null; aplicar(e => M.removerTicket(e, tk.id)); }
-        } }, 'Excluir ticket'));
+        } }, 'Excluir ticket')));
     }
     renderCabecalho();
 
@@ -202,7 +242,7 @@ export function iniciarApp({ win, doc, storage }) {
       $('#novo-andamento')?.focus();
     }
 
-    box.replaceChildren(
+    box.replaceChildren(...[
       cab,
       h('div', { class: 'grade' },
         campo('Nº do ticket', 'numero', inp('numero')),
@@ -214,12 +254,32 @@ export function iniciarApp({ win, doc, storage }) {
       h('div', { class: 'status-botoes' },
         M.STATUS.map(s => h('button', { class: 'btn btn-status' + (t.status === s ? ' ativo' : ''), 'data-status': s,
           onclick: () => aplicar(e => M.mudarStatus(e, t.id, s)) }, s))),
+      t.status === 'Fechado' ? null : h('div', { class: 'bloco-lembrete' + (t.status === 'Retorno ao cliente' && !t.lembrete ? ' destaque' : '') },
+        h('label', {}, '⏰ Lembrete',
+          h('input', { name: 'lembrete', type: 'datetime-local', value: t.lembrete ? paraLocalInput(t.lembrete) : '', onchange: (ev) => {
+            const v = ev.target.value;
+            aplicar(e => M.definirLembrete(e, t.id, v ? new Date(v).toISOString() : null));
+          } })),
+        h('div', { class: 'atalhos' },
+          [['hoje17', 'Hoje 17h'], ['amanha9', 'Amanhã 9h'], ['mais2', '+2 dias']].map(([tipo, rot]) =>
+            h('button', { class: 'btn pequeno atalho-lembrete', 'data-tipo': tipo,
+              onclick: () => aplicar(e => M.definirLembrete(e, t.id, M.atalhoLembrete(tipo, new Date()).toISOString())) }, rot)),
+          t.lembrete ? h('button', { class: 'btn pequeno btn-limpar-lembrete', onclick: () => aplicar(e => M.definirLembrete(e, t.id, null)) }, 'Limpar') : null),
+        t.status === 'Retorno ao cliente' && !t.lembrete ? h('span', { class: 'dica' }, 'Quando você precisa voltar a este ticket?') : null),
       h('div', { class: 'novo-and' }, ta,
         h('div', { class: 'linha' },
           h('span', { class: 'dica' }, 'Ctrl+Enter para adicionar'),
           h('button', { id: 'btn-add-andamento', class: 'btn primario', onclick: adicionar }, 'Adicionar andamento'))),
-      h('ul', { id: 'timeline', class: 'timeline' }, t.andamentos.map(a => itemAndamento(t, a))),
-    );
+      h('div', { class: 'ordem' }, 'Histórico',
+        h('span', { class: 'ordem-botoes' },
+          [['recentes', '↓ Recentes primeiro'], ['antigos', '↑ Antigos primeiro']].map(([o, rot]) =>
+            h('button', { class: 'btn-ordem' + (ui.ordem === o ? ' ativo' : ''), 'data-ordem': o, onclick: () => {
+              ui.ordem = o;
+              try { win.localStorage.setItem('tickets-app-ordem', o); } catch { /* sem persistência */ }
+              renderDetalhe();
+            } }, rot)))),
+      h('ul', { id: 'timeline', class: 'timeline' }, M.ordenarAndamentos(t.andamentos, ui.ordem).map(a => itemAndamento(t, a))),
+    ].filter(Boolean)); // replaceChildren escreveria "null" como texto
     if (!t.andamentos.length) $('#timeline').append(h('li', { class: 'vazio' }, 'Sem andamentos ainda.'));
   }
 
@@ -331,7 +391,16 @@ export function iniciarApp({ win, doc, storage }) {
   $('#btn-novo').addEventListener('click', () => (ui.aba === 'tickets' ? abrirDlgTicket() : abrirDlgMensagem()));
   // Busca só redesenha a lista (não descarta o que está sendo digitado no detalhe).
   $('#busca').addEventListener('input', (ev) => { ui.busca = ev.target.value; if (ui.aba === 'tickets') renderLista(); else renderMensagens(); });
-  for (const b of doc.querySelectorAll('.subaba')) b.addEventListener('click', () => { ui.status = b.dataset.status; renderLista(); });
+  for (const b of doc.querySelectorAll('.subaba')) b.addEventListener('click', () => { ui.status = b.dataset.status; ui.soVencidos = false; renderLista(); });
+  $('#btn-vencidos').addEventListener('click', () => { ui.soVencidos = !ui.soVencidos; renderLista(); });
+  $('#btn-notificacoes').addEventListener('click', async () => {
+    fecharMenu();
+    const p = await avisador.pedirPermissao();
+    toast(p === 'granted' ? 'Notificações ativadas: você será avisado quando um lembrete vencer.' : 'O navegador não permitiu notificações. O título da aba continuará avisando.');
+    atualizarAvisos();
+  });
+  // Checa lembretes a cada 30 s (o app fica aberto o dia todo).
+  win.setInterval(() => { if (ui.aba === 'tickets') renderLista(); else atualizarAvisos(); }, 30000);
   $('#filtro-modulo').append(...opcoes(M.MODULOS));
   $('#filtro-urgencia').append(...opcoes(M.URGENCIAS));
   $('#filtro-modulo').addEventListener('change', (ev) => { ui.modulo = ev.target.value; renderLista(); });

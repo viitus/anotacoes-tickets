@@ -147,6 +147,59 @@ await page.click('#btn-tema');
 assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
 assert.equal(await fundo(), claro);
 
+
+// --- lembretes ---
+await page.click('.subaba[data-status=""]');
+const item = (n) => page.locator('#lista-tickets .ticket-item', { hasText: n });
+await item('48190').click();
+assert.equal(await page.locator('#detalhe .bloco-lembrete.destaque').count(), 0);
+await page.click('#detalhe .btn-status[data-status="Retorno ao cliente"]');
+assert.equal(await page.locator('#detalhe .bloco-lembrete.destaque').count(), 1);
+await page.locator('#detalhe [name=lembrete]').fill('2020-01-01T09:00');
+await page.locator('#detalhe [name=lembrete]').blur();
+assert.equal(await item('48190').locator('.etq-lembrete.vencido').count(), 1);
+assert.match(await page.locator('#btn-vencidos').innerText(), /1 vencido/);
+assert.ok((await page.title()).startsWith('(1) ⏰'));
+assert.match(await item('48190').innerText(), /^[\s\S]*48190/); // continua na lista
+assert.match(await page.locator('#lista-tickets .ticket-item').first().innerText(), /48190/); // vencido no topo
+await page.click('#btn-vencidos');
+assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 1);
+await page.click('#btn-vencidos');
+assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 2);
+await page.click('#detalhe .atalho-lembrete[data-tipo="amanha9"]');
+assert.equal(await item('48190').locator('.etq-lembrete.vencido').count(), 0);
+assert.equal(await item('48190').locator('.etq-lembrete').count(), 1);
+assert.equal(await page.title(), 'Anotações de Tickets');
+assert.ok(await page.locator('#btn-vencidos').isHidden());
+await page.click('#detalhe .btn-limpar-lembrete');
+assert.equal(await item('48190').locator('.etq-lembrete').count(), 0);
+await page.click('#detalhe .atalho-lembrete[data-tipo="mais2"]');
+await page.click('#detalhe .btn-status[data-status="Fechado"]');
+assert.equal(await item('48190').locator('.etq-lembrete').count(), 0);
+
+// --- copiar resumo ---
+await page.click('#btn-copiar-resumo');
+const resumo = await page.evaluate(() => window.__copiado);
+assert.match(resumo, /^Ticket #48190 — Troca de servidor\n/);
+assert.match(resumo, /Histórico:\n/);
+
+// --- ordem do histórico ---
+await item('48213').click();
+const primeiro = () => page.locator('#timeline .andamento .txt').first().innerText();
+assert.match(await primeiro(), /^Status:/);
+await page.click('.btn-ordem[data-ordem="antigos"]');
+assert.doesNotMatch(await primeiro(), /^Status:/);
+await page.reload();
+await page.locator('#banner').waitFor({ state: 'visible' });
+await page.click('.subaba[data-status=""]');
+await item('48213').click();
+assert.doesNotMatch(await primeiro(), /^Status:/);
+assert.equal(await page.locator('.btn-ordem.ativo').getAttribute('data-ordem'), 'antigos');
+await page.click('.btn-ordem[data-ordem="recentes"]');
+assert.match(await primeiro(), /^Status:/);
+if (shot) await page.screenshot({ path: shot + '-lembrete.png' });
+assert.doesNotMatch(await page.locator('#detalhe').innerText(), /\b(null|undefined)\b/); // ticket fechado sem lixo na tela
+
 // --- modo arquivo: banner pede para escolher onde salvar ---
 const ctx2 = await browser.newContext();
 const p2 = await nova(ctx2, { semApi: false });
