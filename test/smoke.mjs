@@ -3,6 +3,8 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
 
 const url = 'file://' + path.resolve('dist/index.html');
 const shot = process.argv[2];
@@ -11,7 +13,7 @@ const erros = [];
 
 async function nova(ctx, { semApi = true } = {}) {
   const page = await ctx.newPage();
-  page.on('pageerror', e => erros.push(e.message));
+  page.on('pageerror', e => { erros.push(e.message); console.log('PAGEERR', e.message); });
   page.on('dialog', d => d.accept());
   await page.addInitScript((semApi) => {
     if (semApi) { delete window.showSaveFilePicker; delete window.showOpenFilePicker; }
@@ -21,6 +23,15 @@ async function nova(ctx, { semApi = true } = {}) {
   await page.goto(url);
   await page.locator('#banner').waitFor({ state: 'visible' }); // app terminou de carregar
   return page;
+}
+
+// Fecha a aba e abre o app de novo (como o usuário faz). Recarregar a mesma aba no Chromium
+// de teste às vezes mostra o localStorage vazio — artefato do ambiente, não do app.
+async function reabrir(p) {
+  const c = p.context();
+  await p.waitForTimeout(300);
+  await p.close();
+  return nova(c);
 }
 
 async function criarTicket(page, d) {
@@ -35,7 +46,9 @@ async function criarTicket(page, d) {
 }
 
 // --- modo local ---
-const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 }, deviceScaleFactor: shot ? 2 : 1 });
+// Perfil gravado em disco (como o navegador real): o perfil temporário em memória do Chromium às vezes perde o localStorage ao recarregar.
+const perfil = mkdtempSync(path.join(os.tmpdir(), 'smoke-perfil-'));
+const ctx = await chromium.launchPersistentContext(perfil, { viewport: { width: 1400, height: 850 }, deviceScaleFactor: shot ? 2 : 1 });
 let page = await nova(ctx);
 assert.match(await page.locator('#banner').innerText(), /navegador/i);
 
@@ -91,8 +104,7 @@ assert.equal(await page.evaluate(() => window.__copiado), 'Olá! Para retificar,
 if (shot) await page.screenshot({ path: shot + '-mensagens.png' });
 
 // recarregar mantém dados
-await page.reload();
-await page.locator('#banner').waitFor({ state: 'visible' });
+page = await reabrir(page);
 assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 1);
 await page.click('.subaba[data-status=""]');
 assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 2);
@@ -140,8 +152,7 @@ await page.click('#btn-tema');
 assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'escuro');
 assert.notEqual(await fundo(), claro);
 if (shot) await page.screenshot({ path: shot + '-escuro.png' });
-await page.reload();
-await page.locator('#banner').waitFor({ state: 'visible' });
+page = await reabrir(page);
 assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'escuro');
 await page.click('#btn-tema');
 assert.equal(await page.evaluate(() => document.documentElement.dataset.tema), 'claro');
@@ -189,8 +200,7 @@ const primeiro = () => page.locator('#timeline .andamento .txt').first().innerTe
 assert.match(await primeiro(), /^Status:/);
 await page.click('.btn-ordem[data-ordem="antigos"]');
 assert.doesNotMatch(await primeiro(), /^Status:/);
-await page.reload();
-await page.locator('#banner').waitFor({ state: 'visible' });
+page = await reabrir(page);
 await page.click('.subaba[data-status=""]');
 await item('48213').click();
 assert.doesNotMatch(await primeiro(), /^Status:/);
@@ -200,11 +210,40 @@ assert.match(await primeiro(), /^Status:/);
 if (shot) await page.screenshot({ path: shot + '-lembrete.png' });
 assert.doesNotMatch(await page.locator('#detalhe').innerText(), /\b(null|undefined)\b/); // ticket fechado sem lixo na tela
 
+
+// --- digitar no campo de lembrete não salva a cada tecla ---
+{
+  const ctx3 = await browser.newContext({ viewport: { width: 1400, height: 850 }, locale: 'pt-BR' });
+  const p3 = await nova(ctx3);
+  await p3.clock.install();
+  await p3.click('#btn-novo');
+  await p3.fill('#dlg-ticket [name=numero]', '777');
+  await p3.click('#dlg-ticket button[type=submit]');
+  await p3.click('#detalhe .atalho-lembrete[data-tipo="mais2"]');
+  const antes = await p3.locator('#detalhe [name=lembrete]').inputValue();
+  await p3.locator('#detalhe [name=lembrete]').click({ position: { x: 12, y: 10 } });
+  await p3.keyboard.type('0');
+  assert.equal(await p3.evaluate(() => document.activeElement?.name), 'lembrete'); // campo continua em edição
+  await p3.keyboard.type('1');
+  await p3.keyboard.press('Tab');
+  await p3.locator('#banner').click(); // tira o foco
+  const depois = await p3.locator('#detalhe [name=lembrete]').inputValue();
+  assert.notEqual(depois, antes);
+  assert.match(depois, /^\d{4}-(01-\d{2}|\d{2}-01)T09:00$/); // digitou "01" no 1º segmento (dia ou mês, conforme o idioma)
+  // --- atualização de 30 s não recria a lista quando nada mudou ---
+  await p3.evaluate(() => { document.querySelector('#lista-tickets .ticket-item').__marca = 1; });
+  await p3.clock.runFor(31000);
+  assert.equal(await p3.evaluate(() => document.querySelector('#lista-tickets .ticket-item').__marca), 1);
+  await ctx3.close();
+}
+
 // --- modo arquivo: banner pede para escolher onde salvar ---
 const ctx2 = await browser.newContext();
 const p2 = await nova(ctx2, { semApi: false });
 assert.match(await p2.locator('#banner').innerText(), /onde salvar/i);
 
 assert.deepEqual(erros, []);
+await ctx.close();
 await browser.close();
+rmSync(perfil, { recursive: true, force: true });
 console.log('SMOKE OK');

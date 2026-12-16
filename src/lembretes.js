@@ -13,10 +13,10 @@ export function criarAvisador({ win, doc, tituloBase, aoClicar = () => {} }) {
       try { return await N.requestPermission(); } catch { return N.permission; }
     },
 
-    verificar(tickets, agora = new Date()) {
+    verificar(tickets, agora = new Date(), { notificar = true } = {}) {
       const vencidos = tickets.filter(t => situacaoLembrete(t, agora) === 'vencido');
       doc.title = vencidos.length ? `(${vencidos.length}) ⏰ ${tituloBase}` : tituloBase;
-      if (av.permissao === 'granted') {
+      if (notificar && av.permissao === 'granted') {
         for (const t of vencidos) {
           const chave = t.id + '|' + t.lembrete;
           if (avisados.has(chave)) continue;

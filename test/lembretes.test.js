@@ -69,3 +69,11 @@ test('lembretes vencidos antes de ativar notificações não disparam rajada dep
   av.verificar([tk('1', passado)], agora);
   assert.equal(win.criadas.length, 1);
 });
+
+test('verificar com notificar:false atualiza título mas não notifica (aba somente leitura)', () => {
+  const win = fakeWin(); const doc = { title: '' };
+  const av = criarAvisador({ win, doc, tituloBase: 'X', aoClicar() {} });
+  assert.equal(av.verificar([tk('1', passado)], agora, { notificar: false }), 1);
+  assert.equal(doc.title, '(1) ⏰ X');
+  assert.equal(win.criadas.length, 0);
+});

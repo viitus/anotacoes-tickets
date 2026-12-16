@@ -21,7 +21,7 @@ export function iniciarApp({ win, doc, storage }) {
   const opcoes = (lista, sel) => lista.map(v => h('option', { value: v, selected: v === sel }, v));
   const pad = (n) => String(n).padStart(2, '0');
   const fmtData = M.fmtData;
-  function etiquetaLembrete(t, agora = new Date()) {
+  function textoLembrete(t, agora = new Date()) {
     const sit = M.situacaoLembrete(t, agora);
     if (!sit) return null;
     const d = new Date(t.lembrete);
@@ -31,7 +31,17 @@ export function iniciarApp({ win, doc, storage }) {
       txt = min < 1 ? 'venceu agora' : min < 60 ? `venceu há ${min} min` : min < 1440 ? `venceu há ${Math.floor(min / 60)}h` : `venceu há ${Math.floor(min / 1440)} dia(s)`;
     } else if (sit === 'hoje') txt = `hoje ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     else txt = `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    return h('span', { class: `etq-lembrete ${sit}`, title: 'Lembrete: ' + fmtData(t.lembrete) }, '⏰ ' + txt);
+    return { sit, txt };
+  }
+  function etiquetaLembrete(t) {
+    const r = textoLembrete(t);
+    return r && h('span', { class: `etq-lembrete ${r.sit}`, title: 'Lembrete: ' + fmtData(t.lembrete) }, '⏰ ' + r.txt);
+  }
+  // O que a lista mostraria agora; se não mudou, a checagem periódica não redesenha (preserva cliques/seleção).
+  let assinaturaLista = '';
+  function calcularAssinatura() {
+    return M.filtrar(estado.tickets, ui.soVencidos ? { ...filtrosBase(), vencidos: true } : { ...filtrosBase(), status: ui.status })
+      .map(t => t.id + ':' + (textoLembrete(t)?.txt ?? '')).join('|');
   }
   const paraLocalInput = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
@@ -158,6 +168,7 @@ export function iniciarApp({ win, doc, storage }) {
       b.classList.toggle('ativa', st === ui.status);
       b.replaceChildren(b.dataset.rotulo ??= b.textContent, h('span', { class: 'qtd' }, qtd));
     }
+    assinaturaLista = calcularAssinatura();
     const lista = M.filtrar(estado.tickets, ui.soVencidos ? { ...filtrosBase(), vencidos: true } : { ...filtrosBase(), status: ui.status });
     for (const b of doc.querySelectorAll('.subaba')) if (ui.soVencidos) b.classList.remove('ativa');
     const ul = $('#lista-tickets');
@@ -183,7 +194,7 @@ export function iniciarApp({ win, doc, storage }) {
     ui.soVencidos = false; ui.status = ''; selecionar(id);
   } });
   function atualizarAvisos() {
-    const n = avisador.verificar(estado.tickets);
+    const n = avisador.verificar(estado.tickets, new Date(), { notificar: !somenteLeitura });
     const b = $('#btn-vencidos');
     b.hidden = n === 0 && !ui.soVencidos;
     b.textContent = ui.soVencidos ? `⏰ ${n} vencido${n === 1 ? '' : 's'} ✕` : `⏰ ${n} vencido${n === 1 ? '' : 's'}`;
@@ -256,10 +267,10 @@ export function iniciarApp({ win, doc, storage }) {
           onclick: () => aplicar(e => M.mudarStatus(e, t.id, s)) }, s))),
       t.status === 'Fechado' ? null : h('div', { class: 'bloco-lembrete' + (t.status === 'Retorno ao cliente' && !t.lembrete ? ' destaque' : '') },
         h('label', {}, '⏰ Lembrete',
-          h('input', { name: 'lembrete', type: 'datetime-local', value: t.lembrete ? paraLocalInput(t.lembrete) : '', onchange: (ev) => {
-            const v = ev.target.value;
-            aplicar(e => M.definirLembrete(e, t.id, v ? new Date(v).toISOString() : null));
-          } })),
+          // Salva só ao sair do campo ou com Enter: o navegador dispara "change" a cada tecla digitada.
+          h('input', { name: 'lembrete', type: 'datetime-local', value: t.lembrete ? paraLocalInput(t.lembrete) : '',
+            onblur: (ev) => salvarLembreteDigitado(t.id, ev.target),
+            onkeydown: (ev) => { if (ev.key === 'Enter') ev.target.blur(); } })),
         h('div', { class: 'atalhos' },
           [['hoje17', 'Hoje 17h'], ['amanha9', 'Amanhã 9h'], ['mais2', '+2 dias']].map(([tipo, rot]) =>
             h('button', { class: 'btn pequeno atalho-lembrete', 'data-tipo': tipo,
@@ -281,6 +292,20 @@ export function iniciarApp({ win, doc, storage }) {
       h('ul', { id: 'timeline', class: 'timeline' }, M.ordenarAndamentos(t.andamentos, ui.ordem).map(a => itemAndamento(t, a))),
     ].filter(Boolean)); // replaceChildren escreveria "null" como texto
     if (!t.andamentos.length) $('#timeline').append(h('li', { class: 'vazio' }, 'Sem andamentos ainda.'));
+  }
+
+  function salvarLembreteDigitado(id, input) {
+    const tk = estado.tickets.find(x => x.id === id);
+    if (!tk) return;
+    const atual = tk.lembrete ? paraLocalInput(tk.lembrete) : '';
+    if (input.value === atual) return;
+    if (input.value === '' && input.validity && input.validity.badInput) return; // data incompleta: não apaga
+    const iso = input.value ? new Date(input.value).toISOString() : null;
+    if (aplicar(e => M.definirLembrete(e, id, iso), { detalhe: false })) {
+      const bloco = input.closest('.bloco-lembrete');
+      bloco?.classList.toggle('destaque', tk.status === 'Retorno ao cliente' && !iso);
+      bloco?.querySelector('.dica')?.remove();
+    }
   }
 
   function itemAndamento(t, a) {
@@ -400,7 +425,9 @@ export function iniciarApp({ win, doc, storage }) {
     atualizarAvisos();
   });
   // Checa lembretes a cada 30 s (o app fica aberto o dia todo).
-  win.setInterval(() => { if (ui.aba === 'tickets') renderLista(); else atualizarAvisos(); }, 30000);
+  win.setInterval(() => {
+    if (ui.aba === 'tickets' && calcularAssinatura() !== assinaturaLista) renderLista(); else atualizarAvisos();
+  }, 30000);
   $('#filtro-modulo').append(...opcoes(M.MODULOS));
   $('#filtro-urgencia').append(...opcoes(M.URGENCIAS));
   $('#filtro-modulo').addEventListener('change', (ev) => { ui.modulo = ev.target.value; renderLista(); });
