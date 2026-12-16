@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anotações de Tickets</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topo">
+  <div class="marca">Anotações de Tickets</div>
+  <nav class="abas">
+    <button id="aba-tickets" class="aba ativa">Tickets</button>
+    <button id="aba-mensagens" class="aba">Mensagens padrão</button>
+  </nav>
+  <input id="busca" type="search" placeholder="Buscar nº, cliente, título, andamento…" autocomplete="off">
+  <button id="btn-novo" class="btn primario">+ Novo ticket</button>
+  <details class="menu-dados">
+    <summary class="btn">Dados ▾</summary>
+    <div class="menu">
+      <button id="btn-criar-arquivo">Criar arquivo de dados…</button>
+      <button id="btn-abrir-arquivo">Abrir arquivo de dados…</button>
+      <hr>
+      <button id="btn-exportar">Exportar backup</button>
+      <button id="btn-importar">Importar backup…</button>
+    </div>
+  </details>
+  <span id="status-salvo" class="status-salvo"></span>
+  <input id="input-importar" type="file" accept=".json,application/json" hidden>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main id="view-tickets" class="view">
+  <section class="coluna-lista">
+    <div class="subabas">
+      <button class="subaba ativa" data-status="Aberto">Abertos</button>
+      <button class="subaba" data-status="Retorno ao cliente">Retorno ao cliente</button>
+      <button class="subaba" data-status="Fechado">Fechados</button>
+      <button class="subaba" data-status="">Todos</button>
+    </div>
+    <div class="filtros">
+      <label>Módulo <select id="filtro-modulo"><option value="">Todos</option></select></label>
+      <label>Urgência <select id="filtro-urgencia"><option value="">Todas</option></select></label>
+    </div>
+    <ul id="lista-tickets" class="lista-tickets"></ul>
+  </section>
+  <section id="detalhe" class="detalhe"></section>
+</main>
+
+<main id="view-mensagens" class="view" hidden>
+  <ul id="lista-mensagens" class="lista-mensagens"></ul>
+</main>
+
+<dialog id="dlg-ticket">
+  <form method="dialog" class="form">
+    <h2>Novo ticket</h2>
+    <label>Nº do ticket <input name="numero" required></label>
+    <label>Cliente <input name="cliente"></label>
+    <label>Título <input name="titulo"></label>
+    <div class="linha">
+      <label>Módulo <select name="modulo"></select></label>
+      <label>Urgência <select name="urgencia"></select></label>
+    </div>
+    <p class="erro"></p>
+    <div class="acoes">
+      <button type="button" class="btn btn-cancelar">Cancelar</button>
+      <button type="submit" class="btn primario">Criar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-mensagem">
+  <form method="dialog" class="form">
+    <h2>Mensagem padrão</h2>
+    <label>Título <input name="titulo" required></label>
+    <label>Texto <textarea name="texto" rows="10"></textarea></label>
+    <p class="erro"></p>
+    <div class="acoes">
+      <button type="button" class="btn btn-cancelar">Cancelar</button>
+      <button type="submit" class="btn primario">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status"></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

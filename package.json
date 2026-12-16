@@ -1,2 +1,2 @@
 { "name": "anotacoes-tickets", "private": true, "type": "module",
-  "scripts": { "test": "node --test test/*.test.js", "build": "node build.mjs" } }
+  "scripts": { "test": "node --test test/*.test.js", "build": "node build.mjs", "smoke": "node build.mjs && node test/smoke.mjs" } }
