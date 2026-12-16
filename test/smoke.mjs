@@ -1,0 +1,140 @@
+// Teste de fumaça: abre dist/index.html no Chromium e simula o uso real.
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+import assert from 'node:assert/strict';
+import path from 'node:path';
+
+const url = 'file://' + path.resolve('dist/index.html');
+const shot = process.argv[2];
+const browser = await chromium.launch();
+const erros = [];
+
+async function nova(ctx, { semApi = true } = {}) {
+  const page = await ctx.newPage();
+  page.on('pageerror', e => erros.push(e.message));
+  page.on('dialog', d => d.accept());
+  await page.addInitScript((semApi) => {
+    if (semApi) { delete window.showSaveFilePicker; delete window.showOpenFilePicker; }
+    window.__copiado = null;
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.__copiado = t; } } });
+  }, semApi);
+  await page.goto(url);
+  return page;
+}
+
+async function criarTicket(page, d) {
+  await page.click('#btn-novo');
+  const f = page.locator('#dlg-ticket');
+  await f.locator('[name=numero]').fill(d.numero);
+  await f.locator('[name=cliente]').fill(d.cliente);
+  await f.locator('[name=titulo]').fill(d.titulo);
+  await f.locator('[name=modulo]').selectOption(d.modulo);
+  await f.locator('[name=urgencia]').selectOption(d.urgencia);
+  await f.locator('button[type=submit]').click();
+}
+
+// --- modo local ---
+const ctx = await browser.newContext({ viewport: { width: 1400, height: 850 }, deviceScaleFactor: shot ? 2 : 1 });
+let page = await nova(ctx);
+assert.match(await page.locator('#banner').innerText(), /navegador/i);
+
+await criarTicket(page, { numero: '48213', cliente: 'Cartório João', titulo: 'Erro ao emitir nota', modulo: 'Notas', urgencia: 'Crítica' });
+await criarTicket(page, { numero: '48190', cliente: 'Cartório Y', titulo: 'Troca de servidor', modulo: 'Protesto', urgencia: 'Alta' });
+// duplicado avisa e não cria
+await criarTicket(page, { numero: '48190', cliente: 'X', titulo: 'dup', modulo: 'RTDPJ', urgencia: 'Baixa' });
+assert.match(await page.locator('#dlg-ticket .erro').innerText(), /já existe/i);
+await page.locator('#dlg-ticket .btn-cancelar').click();
+assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 2);
+
+// ordem: Crítica primeiro
+assert.match(await page.locator('#lista-tickets .ticket-item').first().innerText(), /48213/);
+
+// abrir ticket, andamento com HTML literal, Ctrl+Enter
+await page.locator('#lista-tickets .ticket-item', { hasText: '48213' }).click();
+await page.fill('#novo-andamento', 'Enviei log <b>x</b> para o N2');
+await page.press('#novo-andamento', 'Control+Enter');
+assert.equal(await page.locator('#timeline .andamento').count(), 1);
+assert.match(await page.locator('#timeline .andamento').first().innerText(), /<b>x<\/b>/);
+assert.match(await page.locator('#lista-tickets .ticket-item', { hasText: '48213' }).innerText(), /Enviei log/);
+
+// mudar status para Fechado
+await page.click('#detalhe .btn-status[data-status="Fechado"]');
+assert.equal(await page.locator('#timeline .andamento').count(), 2);
+assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 1); // aba Abertos
+await page.click('.subaba[data-status="Fechado"]');
+assert.match(await page.locator('#lista-tickets').innerText(), /48213/);
+assert.match(await page.locator('.subaba[data-status="Fechado"]').innerText(), /1/);
+
+// busca sem acento (Todos)
+await page.click('.subaba[data-status=""]');
+await page.fill('#busca', 'joao');
+assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 1);
+await page.fill('#busca', '');
+
+// editar campo no detalhe
+await page.locator('#lista-tickets .ticket-item', { hasText: '48190' }).click();
+await page.locator('#detalhe [name=cliente]').fill('Cartório Ypsilon');
+await page.locator('#detalhe [name=cliente]').blur();
+assert.match(await page.locator('#lista-tickets').innerText(), /Ypsilon/);
+
+if (shot) await page.screenshot({ path: shot + '-tickets.png' });
+
+// mensagens
+await page.click('#aba-mensagens');
+await page.click('#btn-novo');
+await page.locator('#dlg-mensagem [name=titulo]').fill('Retificação');
+await page.locator('#dlg-mensagem [name=texto]').fill('Olá! Para retificar, siga:\n1. ...');
+await page.locator('#dlg-mensagem button[type=submit]').click();
+await page.locator('#lista-mensagens .mensagem', { hasText: 'Retificação' }).locator('.btn-copiar').click();
+assert.equal(await page.evaluate(() => window.__copiado), 'Olá! Para retificar, siga:\n1. ...');
+if (shot) await page.screenshot({ path: shot + '-mensagens.png' });
+
+// recarregar mantém dados
+await page.reload();
+assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 1);
+await page.click('.subaba[data-status=""]');
+assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 2);
+await page.click('#aba-mensagens');
+assert.equal(await page.locator('#lista-mensagens .mensagem').count(), 1);
+
+// importar inválido não altera dados
+await page.click('#aba-tickets');
+await page.setInputFiles('#input-importar', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"foo":1}') });
+await page.waitForTimeout(200);
+assert.match(await page.locator('#toast').innerText(), /inválido/i);
+assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 2);
+
+
+// --- M2: rascunho de andamento sobrevive à troca de ticket ---
+await page.click('.subaba[data-status=""]');
+await page.locator('#lista-tickets .ticket-item', { hasText: '48190' }).click();
+await page.fill('#novo-andamento', 'rascunho pendente');
+await page.locator('#lista-tickets .ticket-item', { hasText: '48213' }).click();
+await page.locator('#lista-tickets .ticket-item', { hasText: '48190' }).click();
+assert.equal(await page.inputValue('#novo-andamento'), 'rascunho pendente');
+
+// --- M1: digitar na busca não descarta edição de andamento ---
+await page.locator('#lista-tickets .ticket-item', { hasText: '48213' }).click();
+await page.locator('#timeline .andamento').last().hover();
+await page.locator('#timeline .andamento').last().locator('button', { hasText: 'Editar' }).click();
+await page.locator('#timeline textarea').fill('texto editado');
+await page.click('#busca');
+await page.keyboard.type('4');
+assert.equal(await page.locator('#timeline textarea').inputValue(), 'texto editado');
+assert.equal(await page.evaluate(() => document.activeElement.id), 'busca');
+await page.fill('#busca', '');
+
+// --- I2: segunda aba fica somente leitura ---
+const outra = await nova(ctx);
+await outra.waitForTimeout(300);
+assert.match(await outra.locator('#banner').innerText(), /outra aba/i);
+await outra.close();
+
+// --- modo arquivo: banner pede para escolher onde salvar ---
+const ctx2 = await browser.newContext();
+const p2 = await nova(ctx2, { semApi: false });
+assert.match(await p2.locator('#banner').innerText(), /onde salvar/i);
+
+assert.deepEqual(erros, []);
+await browser.close();
+console.log('SMOKE OK');

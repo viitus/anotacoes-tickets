@@ -1,0 +1,378 @@
+// Interface. Todo texto do usuário entra via textContent/value (nunca innerHTML).
+import * as M from './model.js';
+
+export function iniciarApp({ win, doc, storage }) {
+  const $ = (s) => doc.querySelector(s);
+
+  // --- helpers de DOM ---
+  function h(tag, attrs = {}, ...filhos) {
+    const el = doc.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k in el && k !== 'list') el[k] = v;
+      else el.setAttribute(k, v);
+    }
+    for (const f of filhos.flat()) if (f != null && f !== false) el.append(f instanceof win.Node ? f : String(f));
+    return el;
+  }
+  const opcoes = (lista, sel) => lista.map(v => h('option', { value: v, selected: v === sel }, v));
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmtData = (iso) => { const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const paraLocalInput = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('visivel');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('visivel'), 3000);
+  }
+
+  // --- estado da interface ---
+  let estado = M.estadoVazio();
+  const ui = { aba: 'tickets', status: 'Aberto', modulo: '', urgencia: '', busca: '', selecionado: null, editandoAnd: null, editTexto: '' };
+  const rascunhos = {}; // texto de novo andamento por ticket
+  let somenteLeitura = false;
+  function podeEditar() {
+    if (somenteLeitura) toast('Esta aba está somente para leitura: o app já está aberto em outra aba.');
+    return !somenteLeitura;
+  }
+
+  // --- salvamento ---
+  let timerSalvar = null, salvando = Promise.resolve();
+  const statusSalvo = $('#status-salvo');
+  function marcarStatus(txt, erro = false) { statusSalvo.textContent = txt; statusSalvo.classList.toggle('erro', erro); }
+  function agendarSalvar() {
+    if (somenteLeitura) return;
+    marcarStatus('Salvando…');
+    clearTimeout(timerSalvar);
+    timerSalvar = setTimeout(salvarAgora, 250);
+  }
+  function salvarAgora() {
+    clearTimeout(timerSalvar); timerSalvar = null;
+    // Cópia no navegador é gravada na hora; o arquivo vai numa fila.
+    let dados, erroLocal = null;
+    try { dados = storage.salvarLocal(estado); }
+    catch (e) { erroLocal = e; dados = { ...estado, salvoEm: new Date().toISOString() }; }
+    salvando = salvando.then(() => storage.salvarArquivo(dados)).then(
+      () => {
+        if (erroLocal && storage.situacao !== 'arquivo') { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar no navegador: ' + erroLocal.message); return; }
+        if (timerSalvar) return;
+        marcarStatus(storage.situacao === 'arquivo' ? `Salvo ✓ (${storage.nomeArquivo})` : 'Salvo no navegador ✓');
+      },
+      (e) => { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar no arquivo: ' + e.message); },
+    );
+    return salvando;
+  }
+  win.addEventListener('beforeunload', (ev) => { if (timerSalvar) { salvarAgora(); ev.preventDefault(); } });
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden && timerSalvar) salvarAgora(); });
+
+  function aplicar(fn, { detalhe = true } = {}) {
+    if (!podeEditar()) { render(); return false; }
+    try {
+      estado = fn(estado);
+    } catch (e) { toast(e.message); render(); return false; }
+    agendarSalvar();
+    renderLista();
+    if (detalhe) renderDetalhe();
+    if (ui.aba === 'mensagens') renderMensagens();
+    return true;
+  }
+
+  // --- banner de armazenamento ---
+  function renderBanner() {
+    const b = $('#banner');
+    b.replaceChildren();
+    const s = storage.situacao;
+    if (somenteLeitura) {
+      b.hidden = false;
+      b.append('O app já está aberto em outra aba. Esta aba está somente para leitura (para não sobrescrever seus dados). Feche-a e use a outra.');
+      return;
+    }
+    $('#btn-criar-arquivo').disabled = storage.modo !== 'arquivo';
+    $('#btn-abrir-arquivo').disabled = storage.modo !== 'arquivo';
+    if (s === 'arquivo') { b.hidden = true; return; }
+    b.hidden = false;
+    if (s === 'local') {
+      b.append('Seus dados estão salvos neste navegador (o recurso de arquivo não está disponível). Use "Dados → Exportar backup" com frequência.');
+    } else if (s === 'sem-arquivo') {
+      b.append('Escolha onde salvar seus dados (um arquivo .json no seu computador). Até lá, ficam salvos no navegador. ',
+        h('button', { class: 'btn primario pequeno', onclick: criarArquivo }, 'Criar arquivo novo'),
+        h('button', { class: 'btn pequeno', onclick: abrirArquivo }, 'Abrir arquivo existente'));
+    } else if (s === 'precisa-permissao') {
+      b.append(`O navegador precisa da sua permissão para continuar usando o arquivo "${storage.nomeArquivo}". As alterações estão sendo guardadas no navegador até lá. `,
+        h('button', { class: 'btn primario pequeno', onclick: reconectar }, 'Reconectar arquivo'));
+    } else if (s === 'erro-arquivo') {
+      b.append(`Não foi possível ler o arquivo "${storage.nomeArquivo}" (${storage.erroArquivo}). Exibindo a cópia do navegador; nada será gravado no arquivo até resolver. `,
+        h('button', { class: 'btn primario pequeno', onclick: reconectar }, 'Tentar novamente'),
+        h('button', { class: 'btn pequeno', onclick: abrirArquivo }, 'Abrir outro arquivo'),
+        h('button', { class: 'btn pequeno', onclick: criarArquivo }, 'Criar arquivo novo'));
+    }
+  }
+
+  async function criarArquivo() {
+    if (!podeEditar()) return;
+    try { await storage.criarArquivo(estado); renderBanner(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`); toast('Arquivo criado. Os dados serão salvos nele automaticamente.'); }
+    catch (e) { if (e.name !== 'AbortError') toast('Não foi possível criar o arquivo: ' + e.message); }
+  }
+  async function abrirArquivo() {
+    if (!podeEditar()) return;
+    if (!win.confirm('Abrir outro arquivo substitui os dados exibidos pelos do arquivo escolhido. Continuar?')) return;
+    if (timerSalvar) salvarAgora();
+    await salvando;
+    try { estado = await storage.abrirArquivo(); ui.selecionado = null; renderBanner(); render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`); }
+    catch (e) { if (e.name !== 'AbortError') toast(e.message); }
+  }
+  async function reconectar() {
+    try {
+      const r = await storage.reconectar();
+      if (!r) { toast('Permissão não concedida.'); return; }
+      estado = r; render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`);
+    } catch (e) { toast('Erro ao reconectar: ' + e.message); }
+    renderBanner();
+  }
+
+  // --- lista de tickets ---
+  const filtrosBase = () => ({ modulo: ui.modulo, urgencia: ui.urgencia, busca: ui.busca });
+  function renderLista() {
+    for (const b of doc.querySelectorAll('.subaba')) {
+      const st = b.dataset.status;
+      const qtd = M.filtrar(estado.tickets, { ...filtrosBase(), status: st }).length;
+      b.classList.toggle('ativa', st === ui.status);
+      b.replaceChildren(b.dataset.rotulo ??= b.textContent, h('span', { class: 'qtd' }, qtd));
+    }
+    const lista = M.filtrar(estado.tickets, { ...filtrosBase(), status: ui.status });
+    const ul = $('#lista-tickets');
+    ul.replaceChildren(...lista.map(t => {
+      const ult = t.andamentos[0];
+      return h('li', { class: `ticket-item u-${t.urgencia}${t.id === ui.selecionado ? ' selecionado' : ''}`, onclick: () => selecionar(t.id) },
+        h('div', { class: 'l1' },
+          h('span', { class: `badge u-${t.urgencia}` }, t.urgencia),
+          h('span', { class: 'num' }, '#' + t.numero),
+          h('span', { class: 'tit' }, [t.cliente, t.titulo].filter(Boolean).join(' — ')),
+          ui.status === '' ? h('span', { class: 'tag' }, t.status) : null,
+          h('span', { class: 'tag' }, t.modulo)),
+        h('div', { class: 'l2' }, ult ? `Último: ${fmtData(ult.em)} ${ult.texto}` : `Aberto em ${fmtData(t.abertoEm)} — sem andamentos`));
+    }));
+    if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.tickets.length ? 'Nenhum ticket encontrado aqui.' : 'Nenhum ticket ainda. Clique em "+ Novo ticket".'));
+  }
+
+  function selecionar(id) {
+    ui.selecionado = id; ui.editandoAnd = null;
+    renderLista(); renderDetalhe();
+  }
+
+  // --- detalhe do ticket ---
+  function renderDetalhe() {
+    const box = $('#detalhe');
+    const t = estado.tickets.find(x => x.id === ui.selecionado);
+    if (!t) { box.replaceChildren(h('div', { class: 'vazio' }, 'Selecione um ticket na lista para ver os detalhes e o histórico.')); return; }
+
+    const campo = (rotulo, nome, el, cls) => h('label', { class: cls }, rotulo, el);
+    const alterar = (nome) => (ev) => {
+      let v = ev.target.value;
+      if (nome === 'abertoEm') { if (!v) return; v = new Date(v).toISOString(); }
+      if (!aplicar(e => M.atualizarTicket(e, t.id, { [nome]: v }), { detalhe: false })) renderDetalhe();
+      else if (nome === 'urgencia' || nome === 'numero') renderCabecalho();
+    };
+    const inp = (nome, extra = {}) => h('input', { name: nome, value: t[nome], onchange: alterar(nome), ...extra });
+
+    const cab = h('div', { class: 'cab-detalhe' });
+    function renderCabecalho() {
+      const tk = estado.tickets.find(x => x.id === t.id);
+      cab.replaceChildren(
+        h('h2', {}, h('span', { class: `badge u-${tk.urgencia}` }, tk.urgencia), '#' + tk.numero),
+        h('button', { class: 'btn perigo pequeno', onclick: () => {
+          if (win.confirm(`Excluir o ticket #${tk.numero} e todo o histórico?`)) { ui.selecionado = null; aplicar(e => M.removerTicket(e, tk.id)); }
+        } }, 'Excluir ticket'));
+    }
+    renderCabecalho();
+
+    const ta = h('textarea', { id: 'novo-andamento', placeholder: 'Novo andamento… (ex.: Enviei log para o N2)', value: rascunhos[t.id] ?? '',
+      oninput: (ev) => { rascunhos[t.id] = ev.target.value; },
+      onkeydown: (ev) => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); adicionar(); } } });
+    function adicionar() {
+      if (!ta.value.trim()) return;
+      const texto = ta.value;
+      if (aplicar(e => M.addAndamento(e, t.id, texto))) delete rascunhos[t.id];
+      renderDetalhe();
+      $('#novo-andamento')?.focus();
+    }
+
+    box.replaceChildren(
+      cab,
+      h('div', { class: 'grade' },
+        campo('Nº do ticket', 'numero', inp('numero')),
+        campo('Cliente', 'cliente', inp('cliente')),
+        campo('Título', 'titulo', inp('titulo'), 'largo'),
+        campo('Módulo', 'modulo', h('select', { name: 'modulo', onchange: alterar('modulo') }, opcoes(M.MODULOS, t.modulo))),
+        campo('Urgência', 'urgencia', h('select', { name: 'urgencia', onchange: alterar('urgencia') }, opcoes(M.URGENCIAS, t.urgencia))),
+        campo('Aberto em', 'abertoEm', h('input', { name: 'abertoEm', type: 'datetime-local', value: paraLocalInput(t.abertoEm), onchange: alterar('abertoEm') }))),
+      h('div', { class: 'status-botoes' },
+        M.STATUS.map(s => h('button', { class: 'btn btn-status' + (t.status === s ? ' ativo' : ''), 'data-status': s,
+          onclick: () => aplicar(e => M.mudarStatus(e, t.id, s)) }, s))),
+      h('div', { class: 'novo-and' }, ta,
+        h('div', { class: 'linha' },
+          h('span', { class: 'dica' }, 'Ctrl+Enter para adicionar'),
+          h('button', { id: 'btn-add-andamento', class: 'btn primario', onclick: adicionar }, 'Adicionar andamento'))),
+      h('ul', { id: 'timeline', class: 'timeline' }, t.andamentos.map(a => itemAndamento(t, a))),
+    );
+    if (!t.andamentos.length) $('#timeline').append(h('li', { class: 'vazio' }, 'Sem andamentos ainda.'));
+  }
+
+  function itemAndamento(t, a) {
+    if (ui.editandoAnd === a.id) {
+      const ta = h('textarea', { value: ui.editTexto, oninput: (ev) => { ui.editTexto = ev.target.value; } });
+      const salvar = () => { ui.editandoAnd = null; aplicar(e => M.editarAndamento(e, t.id, a.id, ta.value)); };
+      ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.ctrlKey) salvar(); if (ev.key === 'Escape') { ui.editandoAnd = null; renderDetalhe(); } });
+      if (ui.focarEdicao) { ui.focarEdicao = false; setTimeout(() => ta.focus()); }
+      return h('li', { class: 'andamento' }, h('div', { class: 'quando' }, fmtData(a.em)), ta,
+        h('div', { class: 'acoes-and', style: 'visibility:visible;display:flex;gap:4px;margin-top:4px' },
+          h('button', { class: 'btn primario pequeno', onclick: salvar }, 'Salvar'),
+          h('button', { class: 'btn pequeno', onclick: () => { ui.editandoAnd = null; renderDetalhe(); } }, 'Cancelar')));
+    }
+    return h('li', { class: 'andamento' + (a.auto ? ' auto' : '') },
+      h('div', { class: 'quando' }, fmtData(a.em),
+        h('span', { class: 'acoes-and' },
+          a.auto ? null : h('button', { class: 'btn pequeno', onclick: () => { ui.editandoAnd = a.id; ui.editTexto = a.texto; ui.focarEdicao = true; renderDetalhe(); } }, 'Editar'),
+          h('button', { class: 'btn pequeno perigo', onclick: () => { if (win.confirm('Excluir este andamento?')) aplicar(e => M.removerAndamento(e, t.id, a.id)); } }, 'Excluir'))),
+      h('div', { class: 'txt' }, a.texto));
+  }
+
+  // --- mensagens padrão ---
+  async function copiar(texto) {
+    try { await win.navigator.clipboard.writeText(texto); }
+    catch {
+      const ta = h('textarea', { value: texto, style: 'position:fixed;opacity:0' });
+      doc.body.append(ta); ta.select(); doc.execCommand('copy'); ta.remove();
+    }
+  }
+  function renderMensagens() {
+    const termos = M.normalizar(ui.busca).split(/\s+/).filter(Boolean);
+    const lista = estado.mensagens.filter(m => termos.every(x => M.normalizar(m.titulo + ' ' + m.texto).includes(x)));
+    const ul = $('#lista-mensagens');
+    ul.replaceChildren(...lista.map(m => h('li', { class: 'mensagem' },
+      h('h3', {}, m.titulo),
+      h('div', { class: 'txt' }, m.texto),
+      h('div', { class: 'acoes' },
+        h('button', { class: 'btn primario btn-copiar', onclick: async (ev) => {
+          await copiar(m.texto);
+          const b = ev.currentTarget ?? ev.target; b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = 'Copiar'; }, 1200);
+        } }, 'Copiar'),
+        h('button', { class: 'btn btn-editar', onclick: () => abrirDlgMensagem(m) }, 'Editar'),
+        h('button', { class: 'btn perigo btn-excluir', onclick: () => { if (win.confirm(`Excluir a mensagem "${m.titulo}"?`)) aplicar(e => M.removerMensagem(e, m.id)); } }, 'Excluir')))));
+    if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.mensagens.length ? 'Nenhuma mensagem encontrada.' : 'Nenhuma mensagem ainda. Clique em "+ Nova mensagem".'));
+  }
+
+  // --- diálogos ---
+  const dlgT = $('#dlg-ticket'), dlgM = $('#dlg-mensagem');
+  dlgT.querySelector('[name=modulo]').append(...opcoes(M.MODULOS));
+  dlgT.querySelector('[name=urgencia]').append(...opcoes(M.URGENCIAS, 'Média'));
+  for (const d of [dlgT, dlgM]) d.querySelector('.btn-cancelar').addEventListener('click', () => d.close());
+
+  function abrirDlgTicket() {
+    const f = dlgT.querySelector('form');
+    f.reset();
+    if (ui.modulo) f.modulo.value = ui.modulo;
+    f.urgencia.value = 'Média';
+    dlgT.querySelector('.erro').textContent = '';
+    dlgT.showModal();
+  }
+  dlgT.querySelector('form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (!podeEditar()) return;
+    const f = ev.target;
+    try {
+      const r = M.criarTicket(estado, { numero: f.numero.value, cliente: f.cliente.value, titulo: f.titulo.value, modulo: f.modulo.value, urgencia: f.urgencia.value });
+      estado = r.estado;
+      dlgT.close();
+      ui.status = 'Aberto'; ui.selecionado = r.ticket.id;
+      agendarSalvar(); renderLista(); renderDetalhe();
+      $('#novo-andamento')?.focus();
+    } catch (e) { dlgT.querySelector('.erro').textContent = e.message; }
+  });
+
+  let editandoMsg = null;
+  function abrirDlgMensagem(m = null) {
+    editandoMsg = m;
+    const f = dlgM.querySelector('form');
+    f.titulo.value = m?.titulo ?? '';
+    f.texto.value = m?.texto ?? '';
+    dlgM.querySelector('.erro').textContent = '';
+    dlgM.showModal();
+  }
+  dlgM.querySelector('form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (!podeEditar()) return;
+    const f = ev.target;
+    try {
+      estado = editandoMsg
+        ? M.atualizarMensagem(estado, editandoMsg.id, { titulo: f.titulo.value, texto: f.texto.value })
+        : M.criarMensagem(estado, { titulo: f.titulo.value, texto: f.texto.value }).estado;
+      dlgM.close(); agendarSalvar(); renderMensagens();
+    } catch (e) { dlgM.querySelector('.erro').textContent = e.message; }
+  });
+
+  // --- navegação e controles ---
+  function trocarAba(aba) {
+    ui.aba = aba;
+    $('#aba-tickets').classList.toggle('ativa', aba === 'tickets');
+    $('#aba-mensagens').classList.toggle('ativa', aba === 'mensagens');
+    $('#view-tickets').hidden = aba !== 'tickets';
+    $('#view-mensagens').hidden = aba !== 'mensagens';
+    $('#btn-novo').textContent = aba === 'tickets' ? '+ Novo ticket' : '+ Nova mensagem';
+    render();
+  }
+  $('#aba-tickets').addEventListener('click', () => trocarAba('tickets'));
+  $('#aba-mensagens').addEventListener('click', () => trocarAba('mensagens'));
+  $('#btn-novo').addEventListener('click', () => (ui.aba === 'tickets' ? abrirDlgTicket() : abrirDlgMensagem()));
+  // Busca só redesenha a lista (não descarta o que está sendo digitado no detalhe).
+  $('#busca').addEventListener('input', (ev) => { ui.busca = ev.target.value; if (ui.aba === 'tickets') renderLista(); else renderMensagens(); });
+  for (const b of doc.querySelectorAll('.subaba')) b.addEventListener('click', () => { ui.status = b.dataset.status; renderLista(); });
+  $('#filtro-modulo').append(...opcoes(M.MODULOS));
+  $('#filtro-urgencia').append(...opcoes(M.URGENCIAS));
+  $('#filtro-modulo').addEventListener('change', (ev) => { ui.modulo = ev.target.value; renderLista(); });
+  $('#filtro-urgencia').addEventListener('change', (ev) => { ui.urgencia = ev.target.value; renderLista(); });
+
+  const fecharMenu = () => { $('.menu-dados').open = false; };
+  $('#btn-criar-arquivo').addEventListener('click', () => { fecharMenu(); criarArquivo(); });
+  $('#btn-abrir-arquivo').addEventListener('click', () => { fecharMenu(); abrirArquivo(); });
+  $('#btn-exportar').addEventListener('click', () => { fecharMenu(); storage.exportar(estado); });
+  $('#btn-importar').addEventListener('click', () => { fecharMenu(); $('#input-importar').click(); });
+  $('#input-importar').addEventListener('change', async (ev) => {
+    const arq = ev.target.files[0];
+    ev.target.value = '';
+    if (!arq) return;
+    try {
+      const novo = await storage.importar(arq);
+      if (!podeEditar()) return;
+      if (!win.confirm(`Importar "${arq.name}" (${novo.tickets.length} tickets, ${novo.mensagens.length} mensagens)? Os dados atuais serão substituídos.`)) return;
+      estado = novo; ui.selecionado = null; agendarSalvar(); render(); toast('Backup importado.');
+    } catch (e) { toast(e.message); }
+  });
+  doc.addEventListener('click', (ev) => { if (!ev.target.closest('.menu-dados')) fecharMenu(); });
+  doc.addEventListener('keydown', (ev) => {
+    if (ev.key === '/' && !ev.target.closest('input, textarea, select')) { ev.preventDefault(); $('#busca').focus(); }
+  });
+
+  function render() {
+    if (ui.aba === 'tickets') { renderLista(); renderDetalhe(); } else renderMensagens();
+  }
+
+  // --- início ---
+  // Uma aba por vez: a segunda fica somente leitura para não sobrescrever a primeira.
+  const trava = win.navigator.locks
+    ? new Promise(ok => win.navigator.locks.request('tickets-app-aba', { ifAvailable: true }, (lock) => {
+        ok(!!lock);
+        return lock ? new Promise(() => {}) : undefined;
+      })).catch(() => true)
+    : Promise.resolve(true);
+  trava.then((temTrava) => { somenteLeitura = !temTrava; return storage.carregar(); }).then((e) => { estado = e; }, (e) => toast('Erro ao carregar dados: ' + e.message))
+    .finally(() => {
+      renderBanner(); render();
+      marcarStatus(storage.situacao === 'arquivo' ? `Arquivo: ${storage.nomeArquivo}` : '');
+    });
+}
