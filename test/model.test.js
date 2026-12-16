@@ -175,3 +175,79 @@ test('dados antigos com # no número são normalizados ao carregar', () => {
   const e = M.validarEstado({ versao: 1, tickets: [{ id: 'a', numero: '#77', andamentos: [] }], mensagens: [] });
   assert.equal(e.tickets[0].numero, '77');
 });
+
+// ---- Lembretes, resumo e ordem ----
+const D = (s) => new Date(s); // horário local
+const iso = (s) => new Date(s).toISOString();
+
+test('atalhoLembrete', () => {
+  assert.equal(M.atalhoLembrete('hoje17', D('2026-12-16T10:00')).getTime(), D('2026-12-16T17:00').getTime());
+  assert.equal(M.atalhoLembrete('hoje17', D('2026-12-16T18:00')).getTime(), D('2026-12-16T19:00').getTime());
+  assert.equal(M.atalhoLembrete('amanha9', D('2026-12-16T18:00')).getTime(), D('2026-12-17T09:00').getTime());
+  assert.equal(M.atalhoLembrete('amanha9', D('2026-12-18T10:00')).getTime(), D('2026-12-21T09:00').getTime()); // sexta → segunda
+  assert.equal(M.atalhoLembrete('mais2', D('2026-12-17T10:00')).getTime(), D('2026-12-21T09:00').getTime()); // quinta → segunda
+  assert.equal(M.atalhoLembrete('mais2', D('2026-12-14T10:00')).getTime(), D('2026-12-16T09:00').getTime()); // segunda → quarta
+  assert.throws(() => M.atalhoLembrete('xyz', D('2026-12-16T10:00')));
+});
+
+test('definirLembrete, situacaoLembrete e Fechado limpa', () => {
+  let { estado, ticket } = M.criarTicket(M.estadoVazio(), base, t0);
+  assert.equal(M.situacaoLembrete(estado.tickets[0], D('2026-12-16T12:00')), null);
+  estado = M.definirLembrete(estado, ticket.id, iso('2026-12-16T15:00'));
+  const tk = () => estado.tickets[0];
+  assert.equal(M.situacaoLembrete(tk(), D('2026-12-16T16:00')), 'vencido');
+  assert.equal(M.situacaoLembrete(tk(), D('2026-12-16T12:00')), 'hoje');
+  assert.equal(M.situacaoLembrete(tk(), D('2026-12-15T12:00')), 'futuro');
+  assert.throws(() => M.definirLembrete(estado, ticket.id, 'abc'), /Data inválida/);
+  estado = M.mudarStatus(estado, ticket.id, 'Retorno ao cliente', t1);
+  assert.ok(tk().lembrete);
+  estado = M.mudarStatus(estado, ticket.id, 'Fechado', t2);
+  assert.equal(tk().lembrete, null);
+  estado = M.definirLembrete(estado, ticket.id, iso('2026-12-20T09:00'));
+  estado = M.definirLembrete(estado, ticket.id, null);
+  assert.equal(tk().lembrete, null);
+});
+
+test('filtrar: vencidos primeiro e filtro vencidos', () => {
+  let e = M.estadoVazio(), r;
+  r = M.criarTicket(e, { ...base, numero: '1', urgencia: 'Crítica' }, t0); e = r.estado;
+  r = M.criarTicket(e, { ...base, numero: '2', urgencia: 'Baixa' }, t0); e = M.definirLembrete(r.estado, r.ticket.id, iso('2026-12-16T09:00'));
+  r = M.criarTicket(e, { ...base, numero: '3', urgencia: 'Baixa' }, t0); e = M.definirLembrete(r.estado, r.ticket.id, iso('2026-12-16T08:00'));
+  r = M.criarTicket(e, { ...base, numero: '4', urgencia: 'Média' }, t0); e = M.definirLembrete(r.estado, r.ticket.id, iso('2026-12-17T08:00'));
+  const agora = D('2026-12-16T12:00');
+  assert.deepEqual(M.filtrar(e.tickets, {}, agora).map(t => t.numero), ['3', '2', '1', '4']);
+  assert.deepEqual(M.filtrar(e.tickets, { vencidos: true }, agora).map(t => t.numero), ['3', '2']);
+});
+
+test('ordenarAndamentos e resumoTicket', () => {
+  let { estado, ticket } = M.criarTicket(M.estadoVazio(), { numero: '48213', cliente: 'Cartório X', titulo: 'Erro ao emitir nota', modulo: 'Notas', urgencia: 'Crítica' }, D('2026-12-16T14:30'));
+  estado = M.addAndamento(estado, ticket.id, 'Enviei log para o N2', D('2026-12-16T14:35'));
+  estado = M.mudarStatus(estado, ticket.id, 'Retorno ao cliente', D('2026-12-16T16:10'));
+  const tk = estado.tickets[0];
+  assert.deepEqual(M.ordenarAndamentos(tk.andamentos, 'antigos').map(a => a.texto)[0], 'Enviei log para o N2');
+  assert.deepEqual(M.ordenarAndamentos(tk.andamentos, 'recentes').map(a => a.texto)[0], 'Status: Aberto → Retorno ao cliente');
+  assert.equal(M.resumoTicket(tk, 'antigos'), [
+    'Ticket #48213 — Erro ao emitir nota',
+    'Cliente: Cartório X | Módulo: Notas | Urgência: Crítica | Status: Retorno ao cliente',
+    'Aberto em: 16/12/2026 14:30',
+    '',
+    'Histórico:',
+    '16/12/2026 14:35 - Enviei log para o N2',
+    '16/12/2026 16:10 - Status: Aberto → Retorno ao cliente',
+  ].join('\n'));
+  assert.match(M.resumoTicket(tk, 'recentes'), /Histórico:\n16\/12\/2026 16:10/);
+  const semCliente = M.resumoTicket({ ...tk, cliente: '', titulo: '', andamentos: [], lembrete: iso('2026-12-17T09:00') }, 'antigos');
+  assert.ok(!semCliente.includes('Cliente:'));
+  assert.match(semCliente, /^Ticket #48213\n/);
+  assert.match(semCliente, /Lembrete: 17\/12\/2026 09:00/);
+  assert.match(semCliente, /Histórico:\n\(sem andamentos\)/);
+});
+
+test('validarEstado: lembrete inválido vira null', () => {
+  const e = M.validarEstado({ versao: 1, tickets: [
+    { id: 'a', numero: '1', andamentos: [], lembrete: 'x' },
+    { id: 'b', numero: '2', andamentos: [], lembrete: '2026-12-17T09:00:00.000Z' },
+    { id: 'c', numero: '3', andamentos: [] },
+  ], mensagens: [] });
+  assert.deepEqual(e.tickets.map(t => t.lembrete), [null, '2026-12-17T09:00:00.000Z', null]);
+});

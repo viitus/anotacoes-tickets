@@ -41,6 +41,7 @@ export function criarTicket(estado, dados, agora = new Date()) {
     urgencia: URGENCIAS.includes(dados.urgencia) ? dados.urgencia : 'Média',
     status: 'Aberto',
     abertoEm: agora.toISOString(),
+    lembrete: null,
     andamentos: [],
   };
   return { estado: { ...estado, tickets: [...estado.tickets, ticket] }, ticket };
@@ -48,7 +49,7 @@ export function criarTicket(estado, dados, agora = new Date()) {
 
 export function atualizarTicket(estado, id, campos) {
   const c = { ...campos };
-  delete c.id; delete c.andamentos; delete c.status;
+  delete c.id; delete c.andamentos; delete c.status; delete c.lembrete;
   if ('numero' in c) {
     c.numero = limparNumero(c.numero);
     garantirNumeroUnico(estado, c.numero, id);
@@ -64,7 +65,8 @@ export function mudarStatus(estado, id, novoStatus, agora = new Date()) {
   return mapTicket(estado, id, t => {
     if (t.status === novoStatus) return t;
     const and = { id: novoId(), em: agora.toISOString(), texto: `Status: ${t.status} → ${novoStatus}`, auto: true };
-    return { ...t, status: novoStatus, andamentos: [and, ...t.andamentos] };
+    const lembrete = novoStatus === 'Fechado' ? null : (t.lembrete ?? null);
+    return { ...t, status: novoStatus, lembrete, andamentos: [and, ...t.andamentos] };
   });
 }
 
@@ -102,18 +104,84 @@ export function ultimaAtividade(ticket) {
   return ticket.andamentos.reduce((max, a) => (a.em > max ? a.em : max), ticket.abertoEm);
 }
 
-export function filtrar(tickets, { status, modulo, urgencia, busca } = {}) {
+// ---- Lembretes ----
+const ehDataValida = (v) => typeof v === 'string' && !isNaN(Date.parse(v));
+
+export function definirLembrete(estado, id, iso) {
+  if (iso != null && !ehDataValida(iso)) throw new Error('Data inválida');
+  return mapTicket(estado, id, t => ({ ...t, lembrete: iso == null ? null : new Date(iso).toISOString() }));
+}
+
+const ehUtil = (d) => d.getDay() !== 0 && d.getDay() !== 6;
+function somarDiasUteis(agora, n) {
+  const d = new Date(agora);
+  d.setHours(9, 0, 0, 0);
+  while (n > 0) { d.setDate(d.getDate() + 1); if (ehUtil(d)) n--; }
+  return d;
+}
+
+export function atalhoLembrete(tipo, agora = new Date()) {
+  if (tipo === 'hoje17') {
+    const d = new Date(agora); d.setHours(17, 0, 0, 0);
+    return d > agora ? d : new Date(agora.getTime() + 60 * 60 * 1000);
+  }
+  if (tipo === 'amanha9') return somarDiasUteis(agora, 1);
+  if (tipo === 'mais2') return somarDiasUteis(agora, 2);
+  throw new Error('Atalho desconhecido: ' + tipo);
+}
+
+export function situacaoLembrete(ticket, agora = new Date()) {
+  if (!ticket.lembrete) return null;
+  const d = new Date(ticket.lembrete);
+  if (d <= agora) return 'vencido';
+  return d.toDateString() === agora.toDateString() ? 'hoje' : 'futuro';
+}
+
+// ---- Histórico e resumo ----
+const pad2 = (n) => String(n).padStart(2, '0');
+export function fmtData(iso) {
+  const d = new Date(iso);
+  return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+export function ordenarAndamentos(andamentos, ordem = 'recentes') {
+  const lista = [...andamentos].sort((a, b) => a.em.localeCompare(b.em));
+  return ordem === 'antigos' ? lista : lista.reverse();
+}
+
+export function resumoTicket(t, ordem = 'recentes') {
+  const info = [
+    t.cliente && `Cliente: ${t.cliente}`,
+    `Módulo: ${t.modulo}`, `Urgência: ${t.urgencia}`, `Status: ${t.status}`,
+  ].filter(Boolean).join(' | ');
+  const linhas = [
+    `Ticket #${t.numero}` + (t.titulo ? ` — ${t.titulo}` : ''),
+    info,
+    `Aberto em: ${fmtData(t.abertoEm)}`,
+  ];
+  if (t.lembrete) linhas.push(`Lembrete: ${fmtData(t.lembrete)}`);
+  linhas.push('', 'Histórico:');
+  const ands = ordenarAndamentos(t.andamentos, ordem);
+  if (!ands.length) linhas.push('(sem andamentos)');
+  for (const a of ands) linhas.push(`${fmtData(a.em)} - ${a.texto}`);
+  return linhas.join('\n');
+}
+
+export function filtrar(tickets, { status, modulo, urgencia, busca, vencidos } = {}, agora = new Date()) {
   const termos = normalizar(busca).split(/\s+/).map(x => x.replace(/^#+/, '')).filter(Boolean);
   return tickets
     .filter(t => !status || t.status === status)
     .filter(t => !modulo || t.modulo === modulo)
     .filter(t => !urgencia || t.urgencia === urgencia)
+    .filter(t => !vencidos || situacaoLembrete(t, agora) === 'vencido')
     .filter(t => {
       if (!termos.length) return true;
       const alvo = normalizar([t.numero, t.cliente, t.titulo, t.modulo, ...t.andamentos.map(a => a.texto)].join(' '));
       return termos.every(x => alvo.includes(x));
     })
     .sort((a, b) =>
+      (situacaoLembrete(b, agora) === 'vencido') - (situacaoLembrete(a, agora) === 'vencido') ||
+      (situacaoLembrete(a, agora) === 'vencido' ? a.lembrete.localeCompare(b.lembrete) : 0) ||
       URGENCIAS.indexOf(b.urgencia) - URGENCIAS.indexOf(a.urgencia) ||
       ultimaAtividade(b).localeCompare(ultimaAtividade(a)));
 }
@@ -153,6 +221,7 @@ export function validarEstado(obj) {
     return {
       ...t,
       numero: limparNumero(t.numero),
+      lembrete: ehData(t.lembrete) ? new Date(t.lembrete).toISOString() : null,
       cliente: typeof t.cliente === 'string' ? t.cliente : '',
       titulo: typeof t.titulo === 'string' ? t.titulo : '',
       modulo: MODULOS.includes(t.modulo) ? t.modulo : MODULOS[0],
