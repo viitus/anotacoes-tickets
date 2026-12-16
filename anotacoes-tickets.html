@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anotações de Tickets</title>
+<style>
+:root {
+  --bg: #f4f5f7; --painel: #fff; --borda: #e2e4e9; --texto: #1f2430; --suave: #6b7280;
+  --primaria: #2f5bd3; --primaria-bg: #e9efff;
+  --u-baixa: #6b7280; --u-media: #2563eb; --u-alta: #ea580c; --u-critica: #dc2626;
+  font-family: system-ui, "Segoe UI", Roboto, sans-serif; font-size: 14px; color: var(--texto);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); height: 100vh; display: flex; flex-direction: column; }
+button, input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+.topo { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--painel); border-bottom: 1px solid var(--borda); }
+.marca { font-weight: 700; margin-right: 8px; }
+.abas { display: flex; gap: 4px; }
+.aba { border: 0; background: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; color: var(--suave); }
+.aba.ativa { background: var(--primaria-bg); color: var(--primaria); font-weight: 600; }
+#busca { flex: 1; min-width: 200px; padding: 7px 10px; border: 1px solid var(--borda); border-radius: 6px; }
+.btn { border: 1px solid var(--borda); background: var(--painel); padding: 6px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.btn:hover { background: #f0f1f4; }
+.btn.primario { background: var(--primaria); border-color: var(--primaria); color: #fff; }
+.btn.primario:hover { filter: brightness(1.08); }
+.btn.perigo { color: var(--u-critica); }
+.btn.pequeno { padding: 2px 8px; font-size: 12px; }
+.status-salvo { font-size: 12px; color: var(--suave); min-width: 90px; text-align: right; }
+.status-salvo.erro { color: var(--u-critica); font-weight: 600; }
+
+.menu-dados { position: relative; }
+.menu-dados summary { list-style: none; }
+.menu-dados summary::-webkit-details-marker { display: none; }
+.menu { position: absolute; right: 0; top: 110%; background: var(--painel); border: 1px solid var(--borda); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 6px; z-index: 10; min-width: 220px; }
+.menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 5px; cursor: pointer; }
+.menu button:hover { background: var(--bg); }
+.menu button:disabled { color: #b5b9c2; cursor: default; }
+.menu hr { border: 0; border-top: 1px solid var(--borda); margin: 4px 0; }
+
+.banner { padding: 8px 16px; background: #fff8e1; border-bottom: 1px solid #f1e2a8; display: flex; gap: 10px; align-items: center; }
+
+.view { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 12px 16px; }
+.coluna-lista { width: 46%; min-width: 380px; display: flex; flex-direction: column; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+.subabas { display: flex; border-bottom: 1px solid var(--borda); }
+.subaba { flex: 1; border: 0; background: none; padding: 9px 4px; cursor: pointer; color: var(--suave); border-bottom: 2px solid transparent; }
+.subaba.ativa { color: var(--primaria); border-bottom-color: var(--primaria); font-weight: 600; }
+.subaba .qtd { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: var(--bg); font-size: 12px; }
+.filtros { display: flex; gap: 14px; padding: 8px 12px; border-bottom: 1px solid var(--borda); color: var(--suave); }
+.filtros select { margin-left: 4px; padding: 3px 6px; border: 1px solid var(--borda); border-radius: 5px; }
+.lista-tickets { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+.ticket-item { padding: 10px 12px 10px 14px; border-bottom: 1px solid var(--borda); cursor: pointer; border-left: 4px solid transparent; }
+.ticket-item:hover { background: #fafbfc; }
+.ticket-item.selecionado { background: var(--primaria-bg); }
+.ticket-item .l1 { display: flex; gap: 8px; align-items: center; }
+.ticket-item .num { font-weight: 700; }
+.ticket-item .tit { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-item .l2 { margin-top: 4px; color: var(--suave); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vazio { padding: 30px; text-align: center; color: var(--suave); }
+
+.badge { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 9px; color: #fff; text-transform: uppercase; letter-spacing: .02em; }
+.u-Baixa { --u: var(--u-baixa); } .u-Média { --u: var(--u-media); } .u-Alta { --u: var(--u-alta); } .u-Crítica { --u: var(--u-critica); }
+.badge[class*="u-"] { background: var(--u); }
+.ticket-item[class*="u-"] { border-left-color: var(--u); }
+.tag { font-size: 12px; padding: 1px 7px; border-radius: 5px; background: var(--bg); border: 1px solid var(--borda); }
+
+.detalhe { flex: 1; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; overflow: auto; padding: 16px 18px; }
+.detalhe h2 { margin: 0; font-size: 18px; display: flex; gap: 10px; align-items: center; }
+.cab-detalhe { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.grade { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 14px; }
+.grade label, .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--suave); }
+.grade .largo { grid-column: span 2; }
+.grade input, .grade select, .form input, .form select, .form textarea { padding: 6px 8px; border: 1px solid var(--borda); border-radius: 6px; font-size: 14px; color: var(--texto); background: #fff; }
+.status-botoes { display: flex; gap: 6px; margin-bottom: 16px; }
+.btn-status.ativo { background: var(--primaria); color: #fff; border-color: var(--primaria); }
+.novo-and { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.novo-and textarea { width: 100%; min-height: 70px; padding: 8px; border: 1px solid var(--borda); border-radius: 6px; resize: vertical; }
+.novo-and .dica { font-size: 12px; color: var(--suave); }
+.novo-and .linha { display: flex; justify-content: space-between; align-items: center; }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--borda); }
+.andamento { position: relative; padding: 0 0 14px 12px; }
+.andamento::before { content: ""; position: absolute; left: -21px; top: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--primaria); border: 2px solid #fff; }
+.andamento.auto::before { background: var(--suave); }
+.andamento .quando { font-size: 12px; color: var(--suave); display: flex; gap: 8px; align-items: center; }
+.andamento .quando .acoes-and { visibility: hidden; display: flex; gap: 4px; }
+.andamento:hover .acoes-and { visibility: visible; }
+.andamento .txt { white-space: pre-wrap; margin-top: 2px; word-break: break-word; }
+.andamento.auto .txt { color: var(--suave); font-style: italic; }
+.andamento textarea { width: 100%; min-height: 60px; margin-top: 4px; }
+
+.lista-mensagens { list-style: none; margin: 0; padding: 0; flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; align-content: start; overflow: auto; }
+.mensagem { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.mensagem h3 { margin: 0; font-size: 15px; }
+.mensagem .txt { white-space: pre-wrap; color: #3a4150; max-height: 180px; overflow: auto; font-size: 13px; }
+.mensagem .acoes { display: flex; gap: 6px; margin-top: auto; }
+
+dialog { border: 0; border-radius: 12px; padding: 0; box-shadow: 0 20px 50px rgba(0,0,0,.25); width: min(520px, 92vw); }
+dialog::backdrop { background: rgba(20,25,40,.35); }
+.form { display: flex; flex-direction: column; gap: 10px; padding: 20px; }
+.form h2 { margin: 0 0 4px; font-size: 18px; }
+.form .linha { display: flex; gap: 10px; } .form .linha label { flex: 1; }
+.form .acoes { display: flex; justify-content: flex-end; gap: 8px; }
+.erro { color: var(--u-critica); margin: 0; min-height: 1em; font-size: 13px; }
+
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #222838; color: #fff; padding: 8px 16px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.toast.visivel { opacity: 1; }
+</style>
+</head>
+<body>
+<header class="topo">
+  <div class="marca">Anotações de Tickets</div>
+  <nav class="abas">
+    <button id="aba-tickets" class="aba ativa">Tickets</button>
+    <button id="aba-mensagens" class="aba">Mensagens padrão</button>
+  </nav>
+  <input id="busca" type="search" placeholder="Buscar nº, cliente, título, andamento…" autocomplete="off">
+  <button id="btn-novo" class="btn primario">+ Novo ticket</button>
+  <details class="menu-dados">
+    <summary class="btn">Dados ▾</summary>
+    <div class="menu">
+      <button id="btn-criar-arquivo">Criar arquivo de dados…</button>
+      <button id="btn-abrir-arquivo">Abrir arquivo de dados…</button>
+      <hr>
+      <button id="btn-exportar">Exportar backup</button>
+      <button id="btn-importar">Importar backup…</button>
+    </div>
+  </details>
+  <span id="status-salvo" class="status-salvo"></span>
+  <input id="input-importar" type="file" accept=".json,application/json" hidden>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main id="view-tickets" class="view">
+  <section class="coluna-lista">
+    <div class="subabas">
+      <button class="subaba ativa" data-status="Aberto">Abertos</button>
+      <button class="subaba" data-status="Retorno ao cliente">Retorno ao cliente</button>
+      <button class="subaba" data-status="Fechado">Fechados</button>
+      <button class="subaba" data-status="">Todos</button>
+    </div>
+    <div class="filtros">
+      <label>Módulo <select id="filtro-modulo"><option value="">Todos</option></select></label>
+      <label>Urgência <select id="filtro-urgencia"><option value="">Todas</option></select></label>
+    </div>
+    <ul id="lista-tickets" class="lista-tickets"></ul>
+  </section>
+  <section id="detalhe" class="detalhe"></section>
+</main>
+
+<main id="view-mensagens" class="view" hidden>
+  <ul id="lista-mensagens" class="lista-mensagens"></ul>
+</main>
+
+<dialog id="dlg-ticket">
+  <form method="dialog" class="form">
+    <h2>Novo ticket</h2>
+    <label>Nº do ticket <input name="numero" required></label>
+    <label>Cliente <input name="cliente"></label>
+    <label>Título <input name="titulo"></label>
+    <div class="linha">
+      <label>Módulo <select name="modulo"></select></label>
+      <label>Urgência <select name="urgencia"></select></label>
+    </div>
+    <p class="erro"></p>
+    <div class="acoes">
+      <button type="button" class="btn btn-cancelar">Cancelar</button>
+      <button type="submit" class="btn primario">Criar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-mensagem">
+  <form method="dialog" class="form">
+    <h2>Mensagem padrão</h2>
+    <label>Título <input name="titulo" required></label>
+    <label>Texto <textarea name="texto" rows="10"></textarea></label>
+    <p class="erro"></p>
+    <div class="acoes">
+      <button type="button" class="btn btn-cancelar">Cancelar</button>
+      <button type="submit" class="btn primario">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status"></div>
+<script>
+(() => {
+"use strict";
+// Lógica de dados pura e imutável. Sem acesso a DOM ou armazenamento.
+
+const MODULOS = ['Notas', 'Protesto', 'RTDPJ'];
+const URGENCIAS = ['Baixa', 'Média', 'Alta', 'Crítica'];
+const STATUS = ['Aberto', 'Retorno ao cliente', 'Fechado'];
+
+function estadoVazio() {
+  return { versao: 1, tickets: [], mensagens: [] };
+}
+
+let contador = 0;
+function novoId() {
+  return Date.now().toString(36) + '-' + (contador++).toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+}
+
+const limpar = (s) => String(s ?? '').trim();
+
+function garantirNumeroUnico(estado, numero, ignorarId) {
+  if (!numero) throw new Error('Informe o número do ticket');
+  if (estado.tickets.some(t => t.id !== ignorarId && t.numero === numero)) {
+    throw new Error('Ticket já existe: #' + numero);
+  }
+}
+
+function mapTicket(estado, id, fn) {
+  if (!estado.tickets.some(t => t.id === id)) throw new Error('Ticket não encontrado');
+  return { ...estado, tickets: estado.tickets.map(t => (t.id === id ? fn(t) : t)) };
+}
+
+function criarTicket(estado, dados, agora = new Date()) {
+  const numero = limpar(dados.numero);
+  garantirNumeroUnico(estado, numero);
+  const ticket = {
+    id: novoId(),
+    numero,
+    cliente: limpar(dados.cliente),
+    titulo: limpar(dados.titulo),
+    modulo: MODULOS.includes(dados.modulo) ? dados.modulo : MODULOS[0],
+    urgencia: URGENCIAS.includes(dados.urgencia) ? dados.urgencia : 'Média',
+    status: 'Aberto',
+    abertoEm: agora.toISOString(),
+    andamentos: [],
+  };
+  return { estado: { ...estado, tickets: [...estado.tickets, ticket] }, ticket };
+}
+
+function atualizarTicket(estado, id, campos) {
+  const c = { ...campos };
+  delete c.id; delete c.andamentos; delete c.status;
+  if ('numero' in c) {
+    c.numero = limpar(c.numero);
+    garantirNumeroUnico(estado, c.numero, id);
+  }
+  for (const k of ['cliente', 'titulo']) if (k in c) c[k] = limpar(c[k]);
+  if ('modulo' in c && !MODULOS.includes(c.modulo)) throw new Error('Módulo inválido');
+  if ('urgencia' in c && !URGENCIAS.includes(c.urgencia)) throw new Error('Urgência inválida');
+  return mapTicket(estado, id, t => ({ ...t, ...c }));
+}
+
+function mudarStatus(estado, id, novoStatus, agora = new Date()) {
+  if (!STATUS.includes(novoStatus)) throw new Error('Status inválido');
+  return mapTicket(estado, id, t => {
+    if (t.status === novoStatus) return t;
+    const and = { id: novoId(), em: agora.toISOString(), texto: `Status: ${t.status} → ${novoStatus}`, auto: true };
+    return { ...t, status: novoStatus, andamentos: [and, ...t.andamentos] };
+  });
+}
+
+function addAndamento(estado, id, texto, agora = new Date()) {
+  const txt = String(texto ?? '').trim();
+  if (!txt) return estado;
+  return mapTicket(estado, id, t => ({
+    ...t,
+    andamentos: [{ id: novoId(), em: agora.toISOString(), texto: txt }, ...t.andamentos],
+  }));
+}
+
+function editarAndamento(estado, ticketId, andId, texto) {
+  const txt = String(texto ?? '').trim();
+  if (!txt) return estado;
+  return mapTicket(estado, ticketId, t => ({
+    ...t,
+    andamentos: t.andamentos.map(a => (a.id === andId ? { ...a, texto: txt } : a)),
+  }));
+}
+
+function removerAndamento(estado, ticketId, andId) {
+  return mapTicket(estado, ticketId, t => ({ ...t, andamentos: t.andamentos.filter(a => a.id !== andId) }));
+}
+
+function removerTicket(estado, id) {
+  return { ...estado, tickets: estado.tickets.filter(t => t.id !== id) };
+}
+
+function normalizar(s) {
+  return String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+}
+
+function ultimaAtividade(ticket) {
+  return ticket.andamentos.reduce((max, a) => (a.em > max ? a.em : max), ticket.abertoEm);
+}
+
+function filtrar(tickets, { status, modulo, urgencia, busca } = {}) {
+  const termos = normalizar(busca).split(/\s+/).filter(Boolean);
+  return tickets
+    .filter(t => !status || t.status === status)
+    .filter(t => !modulo || t.modulo === modulo)
+    .filter(t => !urgencia || t.urgencia === urgencia)
+    .filter(t => {
+      if (!termos.length) return true;
+      const alvo = normalizar([t.numero, t.cliente, t.titulo, t.modulo, ...t.andamentos.map(a => a.texto)].join(' '));
+      return termos.every(x => alvo.includes(x));
+    })
+    .sort((a, b) =>
+      URGENCIAS.indexOf(b.urgencia) - URGENCIAS.indexOf(a.urgencia) ||
+      ultimaAtividade(b).localeCompare(ultimaAtividade(a)));
+}
+
+function criarMensagem(estado, { titulo, texto }) {
+  const t = limpar(titulo);
+  if (!t) throw new Error('Informe o título da mensagem');
+  const mensagem = { id: novoId(), titulo: t, texto: String(texto ?? '') };
+  return { estado: { ...estado, mensagens: [...estado.mensagens, mensagem] }, mensagem };
+}
+
+function atualizarMensagem(estado, id, campos) {
+  const c = {};
+  if ('titulo' in campos) {
+    c.titulo = limpar(campos.titulo);
+    if (!c.titulo) throw new Error('Informe o título da mensagem');
+  }
+  if ('texto' in campos) c.texto = String(campos.texto ?? '');
+  return { ...estado, mensagens: estado.mensagens.map(m => (m.id === id ? { ...m, ...c } : m)) };
+}
+
+function removerMensagem(estado, id) {
+  return { ...estado, mensagens: estado.mensagens.filter(m => m.id !== id) };
+}
+
+function validarEstado(obj) {
+  const erro = (m) => { throw new Error('Arquivo de dados inválido: ' + m); };
+  if (!obj || typeof obj !== 'object') erro('não é um objeto');
+  if (obj.versao !== 1) erro('versão desconhecida');
+  if (!Array.isArray(obj.tickets) || !Array.isArray(obj.mensagens)) erro('listas ausentes');
+  const ehData = (v) => typeof v === 'string' && !isNaN(Date.parse(v));
+  const tickets = obj.tickets.map(t => {
+    if (!t || typeof t.id !== 'string' || typeof t.numero !== 'string') erro('ticket malformado');
+    const ands = (Array.isArray(t.andamentos) ? t.andamentos : []).filter(a => a && typeof a.texto === 'string');
+    const abertoEm = ehData(t.abertoEm) ? t.abertoEm
+      : ands.map(a => a.em).filter(ehData).sort()[0] ?? new Date().toISOString();
+    return {
+      ...t,
+      cliente: typeof t.cliente === 'string' ? t.cliente : '',
+      titulo: typeof t.titulo === 'string' ? t.titulo : '',
+      modulo: MODULOS.includes(t.modulo) ? t.modulo : MODULOS[0],
+      urgencia: URGENCIAS.includes(t.urgencia) ? t.urgencia : 'Média',
+      status: STATUS.includes(t.status) ? t.status : 'Aberto',
+      abertoEm,
+      andamentos: ands.map(a => ({ ...a, id: typeof a.id === 'string' ? a.id : novoId(), em: ehData(a.em) ? a.em : abertoEm })),
+    };
+  });
+  const mensagens = obj.mensagens.map(m => {
+    if (!m || typeof m.id !== 'string' || typeof m.titulo !== 'string') erro('mensagem malformada');
+    return { ...m, texto: typeof m.texto === 'string' ? m.texto : '' };
+  });
+  return { ...obj, tickets, mensagens };
+}
+
+const M = { MODULOS, URGENCIAS, STATUS, estadoVazio, contador, novoId, limpar, garantirNumeroUnico, mapTicket, criarTicket, atualizarTicket, mudarStatus, addAndamento, editarAndamento, removerAndamento, removerTicket, normalizar, ultimaAtividade, filtrar, criarMensagem, atualizarMensagem, removerMensagem, validarEstado };
+// Persistência: arquivo .json via File System Access API (Chrome/Edge/Vivaldi),
+// sempre espelhado no localStorage. Sem a API, só localStorage + exportar/importar.
+
+const CHAVE = 'tickets-app';
+
+// Guarda o "handle" do arquivo no IndexedDB para reabrir sem perguntar o caminho.
+function criarIdbHandles(win) {
+  const abrir = () => new Promise((ok, falha) => {
+    const req = win.indexedDB.open('tickets-app', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('handles');
+    req.onsuccess = () => ok(req.result);
+    req.onerror = () => falha(req.error);
+  });
+  const op = async (modo, fn) => {
+    const db = await abrir();
+    return new Promise((ok, falha) => {
+      const tx = db.transaction('handles', modo);
+      const req = fn(tx.objectStore('handles'));
+      tx.oncomplete = () => ok(req.result);
+      tx.onerror = () => falha(tx.error);
+    });
+  };
+  return {
+    get: () => op('readonly', s => s.get('arquivo')).catch(() => null),
+    set: (h) => op('readwrite', s => s.put(h, 'arquivo')),
+  };
+}
+
+function parse(texto) {
+  let obj;
+  try { obj = JSON.parse(texto); } catch { throw new Error('Arquivo de dados inválido: não é JSON'); }
+  return validarEstado(obj);
+}
+
+const maisRecente = (a, b) => (!a ? b : !b ? a : (a.salvoEm || '') >= (b.salvoEm || '') ? a : b);
+
+function criarStorage({ win, idb = criarIdbHandles(win) }) {
+  const temApi = typeof win.showSaveFilePicker === 'function';
+  let handle = null;
+  let permitido = false;
+
+  const lerLocal = () => {
+    try {
+      const t = win.localStorage.getItem(CHAVE);
+      return t ? parse(t) : null;
+    } catch { return null; }
+  };
+  const lerArquivo = async (h = handle) => {
+    const texto = await (await h.getFile()).text();
+    return texto.trim() ? parse(texto) : null;
+  };
+  const gravarArquivo = async (texto) => {
+    const w = await handle.createWritable();
+    await w.write(texto);
+    await w.close();
+  };
+
+  const s = {
+    modo: temApi ? 'arquivo' : 'local',
+    situacao: temApi ? 'sem-arquivo' : 'local',
+    erroArquivo: null,
+    get nomeArquivo() { return handle?.name ?? null; },
+
+    async carregar() {
+      const local = lerLocal();
+      if (!temApi) return local ?? estadoVazio();
+      handle = await idb.get();
+      if (!handle) { s.situacao = 'sem-arquivo'; return local ?? estadoVazio(); }
+      permitido = (await handle.queryPermission({ mode: 'readwrite' })) === 'granted';
+      if (!permitido) { s.situacao = 'precisa-permissao'; return local ?? estadoVazio(); }
+      try {
+        const doArquivo = await lerArquivo();
+        s.situacao = 'arquivo'; s.erroArquivo = null;
+        return maisRecente(doArquivo, local) ?? estadoVazio();
+      } catch (e) {
+        // Nunca gravar por cima de um arquivo que não conseguimos ler.
+        permitido = false; s.situacao = 'erro-arquivo'; s.erroArquivo = e.message;
+        return local ?? estadoVazio();
+      }
+    },
+
+    // Grava a cópia no navegador imediatamente (síncrono). Lança se o navegador recusar.
+    salvarLocal(estado) {
+      const dados = { ...estado, salvoEm: new Date().toISOString() };
+      win.localStorage.setItem(CHAVE, JSON.stringify(dados));
+      return dados;
+    },
+
+    async salvarArquivo(dados) {
+      if (handle && permitido) await gravarArquivo(JSON.stringify(dados, null, 2));
+      return dados;
+    },
+
+    async salvar(estado) {
+      let dados = { ...estado, salvoEm: new Date().toISOString() };
+      try { dados = s.salvarLocal(estado); } catch { /* arquivo ainda é gravado */ }
+      return s.salvarArquivo(dados);
+    },
+
+    async criarArquivo(estadoAtual) {
+      const h = await win.showSaveFilePicker({
+        suggestedName: 'tickets.json',
+        types: [{ description: 'Dados de tickets', accept: { 'application/json': ['.json'] } }],
+      });
+      await idb.set(h);
+      handle = h; permitido = true;
+      s.situacao = 'arquivo'; s.erroArquivo = null;
+      return s.salvar(estadoAtual);
+    },
+
+    async abrirArquivo() {
+      const [h] = await win.showOpenFilePicker({
+        types: [{ description: 'Dados de tickets', accept: { 'application/json': ['.json'] } }],
+      });
+      // Só troca o arquivo ativo depois de lê-lo com sucesso.
+      if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('Permissão negada para o arquivo');
+      const estado = (await lerArquivo(h)) ?? estadoVazio();
+      await idb.set(h);
+      handle = h; permitido = true;
+      s.situacao = 'arquivo'; s.erroArquivo = null;
+      win.localStorage.setItem(CHAVE, JSON.stringify(estado));
+      return estado;
+    },
+
+    async reconectar() {
+      if (!handle) return null;
+      if ((await handle.requestPermission({ mode: 'readwrite' })) !== 'granted') return null;
+      let doArquivo;
+      try { doArquivo = await lerArquivo(); }
+      catch (e) { permitido = false; s.situacao = 'erro-arquivo'; s.erroArquivo = e.message; throw e; }
+      permitido = true;
+      s.situacao = 'arquivo'; s.erroArquivo = null;
+      return s.salvar(maisRecente(doArquivo, lerLocal()) ?? estadoVazio());
+    },
+
+    exportar(estado) {
+      const doc = win.document;
+      const blob = new win.Blob([JSON.stringify(estado, null, 2)], { type: 'application/json' });
+      const url = win.URL.createObjectURL(blob);
+      const a = doc.createElement('a');
+      a.href = url;
+      a.download = 'tickets-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      doc.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => win.URL.revokeObjectURL(url), 1000);
+    },
+
+    async importar(arquivo) {
+      return parse(await arquivo.text());
+    },
+  };
+  return s;
+}
+
+// Interface. Todo texto do usuário entra via textContent/value (nunca innerHTML).
+
+function iniciarApp({ win, doc, storage }) {
+  const $ = (s) => doc.querySelector(s);
+
+  // --- helpers de DOM ---
+  function h(tag, attrs = {}, ...filhos) {
+    const el = doc.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v == null || v === false) continue;
+      if (k === 'class') el.className = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (k in el && k !== 'list') el[k] = v;
+      else el.setAttribute(k, v);
+    }
+    for (const f of filhos.flat()) if (f != null && f !== false) el.append(f instanceof win.Node ? f : String(f));
+    return el;
+  }
+  const opcoes = (lista, sel) => lista.map(v => h('option', { value: v, selected: v === sel }, v));
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmtData = (iso) => { const d = new Date(iso); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const paraLocalInput = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('visivel');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('visivel'), 3000);
+  }
+
+  // --- estado da interface ---
+  let estado = M.estadoVazio();
+  const ui = { aba: 'tickets', status: 'Aberto', modulo: '', urgencia: '', busca: '', selecionado: null, editandoAnd: null, editTexto: '' };
+  const rascunhos = {}; // texto de novo andamento por ticket
+  let somenteLeitura = false;
+  function podeEditar() {
+    if (somenteLeitura) toast('Esta aba está somente para leitura: o app já está aberto em outra aba.');
+    return !somenteLeitura;
+  }
+
+  // --- salvamento ---
+  let timerSalvar = null, salvando = Promise.resolve();
+  const statusSalvo = $('#status-salvo');
+  function marcarStatus(txt, erro = false) { statusSalvo.textContent = txt; statusSalvo.classList.toggle('erro', erro); }
+  function agendarSalvar() {
+    if (somenteLeitura) return;
+    marcarStatus('Salvando…');
+    clearTimeout(timerSalvar);
+    timerSalvar = setTimeout(salvarAgora, 250);
+  }
+  function salvarAgora() {
+    clearTimeout(timerSalvar); timerSalvar = null;
+    // Cópia no navegador é gravada na hora; o arquivo vai numa fila.
+    let dados, erroLocal = null;
+    try { dados = storage.salvarLocal(estado); }
+    catch (e) { erroLocal = e; dados = { ...estado, salvoEm: new Date().toISOString() }; }
+    salvando = salvando.then(() => storage.salvarArquivo(dados)).then(
+      () => {
+        if (erroLocal && storage.situacao !== 'arquivo') { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar no navegador: ' + erroLocal.message); return; }
+        if (timerSalvar) return;
+        marcarStatus(storage.situacao === 'arquivo' ? `Salvo ✓ (${storage.nomeArquivo})` : 'Salvo no navegador ✓');
+      },
+      (e) => { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar no arquivo: ' + e.message); },
+    );
+    return salvando;
+  }
+  win.addEventListener('beforeunload', (ev) => { if (timerSalvar) { salvarAgora(); ev.preventDefault(); } });
+  doc.addEventListener('visibilitychange', () => { if (doc.hidden && timerSalvar) salvarAgora(); });
+
+  function aplicar(fn, { detalhe = true } = {}) {
+    if (!podeEditar()) { render(); return false; }
+    try {
+      estado = fn(estado);
+    } catch (e) { toast(e.message); render(); return false; }
+    agendarSalvar();
+    renderLista();
+    if (detalhe) renderDetalhe();
+    if (ui.aba === 'mensagens') renderMensagens();
+    return true;
+  }
+
+  // --- banner de armazenamento ---
+  function renderBanner() {
+    const b = $('#banner');
+    b.replaceChildren();
+    const s = storage.situacao;
+    if (somenteLeitura) {
+      b.hidden = false;
+      b.append('O app já está aberto em outra aba. Esta aba está somente para leitura (para não sobrescrever seus dados). Feche-a e use a outra.');
+      return;
+    }
+    $('#btn-criar-arquivo').disabled = storage.modo !== 'arquivo';
+    $('#btn-abrir-arquivo').disabled = storage.modo !== 'arquivo';
+    if (s === 'arquivo') { b.hidden = true; return; }
+    b.hidden = false;
+    if (s === 'local') {
+      b.append('Seus dados estão salvos neste navegador (o recurso de arquivo não está disponível). Use "Dados → Exportar backup" com frequência.');
+    } else if (s === 'sem-arquivo') {
+      b.append('Escolha onde salvar seus dados (um arquivo .json no seu computador). Até lá, ficam salvos no navegador. ',
+        h('button', { class: 'btn primario pequeno', onclick: criarArquivo }, 'Criar arquivo novo'),
+        h('button', { class: 'btn pequeno', onclick: abrirArquivo }, 'Abrir arquivo existente'));
+    } else if (s === 'precisa-permissao') {
+      b.append(`O navegador precisa da sua permissão para continuar usando o arquivo "${storage.nomeArquivo}". As alterações estão sendo guardadas no navegador até lá. `,
+        h('button', { class: 'btn primario pequeno', onclick: reconectar }, 'Reconectar arquivo'));
+    } else if (s === 'erro-arquivo') {
+      b.append(`Não foi possível ler o arquivo "${storage.nomeArquivo}" (${storage.erroArquivo}). Exibindo a cópia do navegador; nada será gravado no arquivo até resolver. `,
+        h('button', { class: 'btn primario pequeno', onclick: reconectar }, 'Tentar novamente'),
+        h('button', { class: 'btn pequeno', onclick: abrirArquivo }, 'Abrir outro arquivo'),
+        h('button', { class: 'btn pequeno', onclick: criarArquivo }, 'Criar arquivo novo'));
+    }
+  }
+
+  async function criarArquivo() {
+    if (!podeEditar()) return;
+    try { await storage.criarArquivo(estado); renderBanner(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`); toast('Arquivo criado. Os dados serão salvos nele automaticamente.'); }
+    catch (e) { if (e.name !== 'AbortError') toast('Não foi possível criar o arquivo: ' + e.message); }
+  }
+  async function abrirArquivo() {
+    if (!podeEditar()) return;
+    if (!win.confirm('Abrir outro arquivo substitui os dados exibidos pelos do arquivo escolhido. Continuar?')) return;
+    if (timerSalvar) salvarAgora();
+    await salvando;
+    try { estado = await storage.abrirArquivo(); ui.selecionado = null; renderBanner(); render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`); }
+    catch (e) { if (e.name !== 'AbortError') toast(e.message); }
+  }
+  async function reconectar() {
+    try {
+      const r = await storage.reconectar();
+      if (!r) { toast('Permissão não concedida.'); return; }
+      estado = r; render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`);
+    } catch (e) { toast('Erro ao reconectar: ' + e.message); }
+    renderBanner();
+  }
+
+  // --- lista de tickets ---
+  const filtrosBase = () => ({ modulo: ui.modulo, urgencia: ui.urgencia, busca: ui.busca });
+  function renderLista() {
+    for (const b of doc.querySelectorAll('.subaba')) {
+      const st = b.dataset.status;
+      const qtd = M.filtrar(estado.tickets, { ...filtrosBase(), status: st }).length;
+      b.classList.toggle('ativa', st === ui.status);
+      b.replaceChildren(b.dataset.rotulo ??= b.textContent, h('span', { class: 'qtd' }, qtd));
+    }
+    const lista = M.filtrar(estado.tickets, { ...filtrosBase(), status: ui.status });
+    const ul = $('#lista-tickets');
+    ul.replaceChildren(...lista.map(t => {
+      const ult = t.andamentos[0];
+      return h('li', { class: `ticket-item u-${t.urgencia}${t.id === ui.selecionado ? ' selecionado' : ''}`, onclick: () => selecionar(t.id) },
+        h('div', { class: 'l1' },
+          h('span', { class: `badge u-${t.urgencia}` }, t.urgencia),
+          h('span', { class: 'num' }, '#' + t.numero),
+          h('span', { class: 'tit' }, [t.cliente, t.titulo].filter(Boolean).join(' — ')),
+          ui.status === '' ? h('span', { class: 'tag' }, t.status) : null,
+          h('span', { class: 'tag' }, t.modulo)),
+        h('div', { class: 'l2' }, ult ? `Último: ${fmtData(ult.em)} ${ult.texto}` : `Aberto em ${fmtData(t.abertoEm)} — sem andamentos`));
+    }));
+    if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.tickets.length ? 'Nenhum ticket encontrado aqui.' : 'Nenhum ticket ainda. Clique em "+ Novo ticket".'));
+  }
+
+  function selecionar(id) {
+    ui.selecionado = id; ui.editandoAnd = null;
+    renderLista(); renderDetalhe();
+  }
+
+  // --- detalhe do ticket ---
+  function renderDetalhe() {
+    const box = $('#detalhe');
+    const t = estado.tickets.find(x => x.id === ui.selecionado);
+    if (!t) { box.replaceChildren(h('div', { class: 'vazio' }, 'Selecione um ticket na lista para ver os detalhes e o histórico.')); return; }
+
+    const campo = (rotulo, nome, el, cls) => h('label', { class: cls }, rotulo, el);
+    const alterar = (nome) => (ev) => {
+      let v = ev.target.value;
+      if (nome === 'abertoEm') { if (!v) return; v = new Date(v).toISOString(); }
+      if (!aplicar(e => M.atualizarTicket(e, t.id, { [nome]: v }), { detalhe: false })) renderDetalhe();
+      else if (nome === 'urgencia' || nome === 'numero') renderCabecalho();
+    };
+    const inp = (nome, extra = {}) => h('input', { name: nome, value: t[nome], onchange: alterar(nome), ...extra });
+
+    const cab = h('div', { class: 'cab-detalhe' });
+    function renderCabecalho() {
+      const tk = estado.tickets.find(x => x.id === t.id);
+      cab.replaceChildren(
+        h('h2', {}, h('span', { class: `badge u-${tk.urgencia}` }, tk.urgencia), '#' + tk.numero),
+        h('button', { class: 'btn perigo pequeno', onclick: () => {
+          if (win.confirm(`Excluir o ticket #${tk.numero} e todo o histórico?`)) { ui.selecionado = null; aplicar(e => M.removerTicket(e, tk.id)); }
+        } }, 'Excluir ticket'));
+    }
+    renderCabecalho();
+
+    const ta = h('textarea', { id: 'novo-andamento', placeholder: 'Novo andamento… (ex.: Enviei log para o N2)', value: rascunhos[t.id] ?? '',
+      oninput: (ev) => { rascunhos[t.id] = ev.target.value; },
+      onkeydown: (ev) => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); adicionar(); } } });
+    function adicionar() {
+      if (!ta.value.trim()) return;
+      const texto = ta.value;
+      if (aplicar(e => M.addAndamento(e, t.id, texto))) delete rascunhos[t.id];
+      renderDetalhe();
+      $('#novo-andamento')?.focus();
+    }
+
+    box.replaceChildren(
+      cab,
+      h('div', { class: 'grade' },
+        campo('Nº do ticket', 'numero', inp('numero')),
+        campo('Cliente', 'cliente', inp('cliente')),
+        campo('Título', 'titulo', inp('titulo'), 'largo'),
+        campo('Módulo', 'modulo', h('select', { name: 'modulo', onchange: alterar('modulo') }, opcoes(M.MODULOS, t.modulo))),
+        campo('Urgência', 'urgencia', h('select', { name: 'urgencia', onchange: alterar('urgencia') }, opcoes(M.URGENCIAS, t.urgencia))),
+        campo('Aberto em', 'abertoEm', h('input', { name: 'abertoEm', type: 'datetime-local', value: paraLocalInput(t.abertoEm), onchange: alterar('abertoEm') }))),
+      h('div', { class: 'status-botoes' },
+        M.STATUS.map(s => h('button', { class: 'btn btn-status' + (t.status === s ? ' ativo' : ''), 'data-status': s,
+          onclick: () => aplicar(e => M.mudarStatus(e, t.id, s)) }, s))),
+      h('div', { class: 'novo-and' }, ta,
+        h('div', { class: 'linha' },
+          h('span', { class: 'dica' }, 'Ctrl+Enter para adicionar'),
+          h('button', { id: 'btn-add-andamento', class: 'btn primario', onclick: adicionar }, 'Adicionar andamento'))),
+      h('ul', { id: 'timeline', class: 'timeline' }, t.andamentos.map(a => itemAndamento(t, a))),
+    );
+    if (!t.andamentos.length) $('#timeline').append(h('li', { class: 'vazio' }, 'Sem andamentos ainda.'));
+  }
+
+  function itemAndamento(t, a) {
+    if (ui.editandoAnd === a.id) {
+      const ta = h('textarea', { value: ui.editTexto, oninput: (ev) => { ui.editTexto = ev.target.value; } });
+      const salvar = () => { ui.editandoAnd = null; aplicar(e => M.editarAndamento(e, t.id, a.id, ta.value)); };
+      ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.ctrlKey) salvar(); if (ev.key === 'Escape') { ui.editandoAnd = null; renderDetalhe(); } });
+      if (ui.focarEdicao) { ui.focarEdicao = false; setTimeout(() => ta.focus()); }
+      return h('li', { class: 'andamento' }, h('div', { class: 'quando' }, fmtData(a.em)), ta,
+        h('div', { class: 'acoes-and', style: 'visibility:visible;display:flex;gap:4px;margin-top:4px' },
+          h('button', { class: 'btn primario pequeno', onclick: salvar }, 'Salvar'),
+          h('button', { class: 'btn pequeno', onclick: () => { ui.editandoAnd = null; renderDetalhe(); } }, 'Cancelar')));
+    }
+    return h('li', { class: 'andamento' + (a.auto ? ' auto' : '') },
+      h('div', { class: 'quando' }, fmtData(a.em),
+        h('span', { class: 'acoes-and' },
+          a.auto ? null : h('button', { class: 'btn pequeno', onclick: () => { ui.editandoAnd = a.id; ui.editTexto = a.texto; ui.focarEdicao = true; renderDetalhe(); } }, 'Editar'),
+          h('button', { class: 'btn pequeno perigo', onclick: () => { if (win.confirm('Excluir este andamento?')) aplicar(e => M.removerAndamento(e, t.id, a.id)); } }, 'Excluir'))),
+      h('div', { class: 'txt' }, a.texto));
+  }
+
+  // --- mensagens padrão ---
+  async function copiar(texto) {
+    try { await win.navigator.clipboard.writeText(texto); }
+    catch {
+      const ta = h('textarea', { value: texto, style: 'position:fixed;opacity:0' });
+      doc.body.append(ta); ta.select(); doc.execCommand('copy'); ta.remove();
+    }
+  }
+  function renderMensagens() {
+    const termos = M.normalizar(ui.busca).split(/\s+/).filter(Boolean);
+    const lista = estado.mensagens.filter(m => termos.every(x => M.normalizar(m.titulo + ' ' + m.texto).includes(x)));
+    const ul = $('#lista-mensagens');
+    ul.replaceChildren(...lista.map(m => h('li', { class: 'mensagem' },
+      h('h3', {}, m.titulo),
+      h('div', { class: 'txt' }, m.texto),
+      h('div', { class: 'acoes' },
+        h('button', { class: 'btn primario btn-copiar', onclick: async (ev) => {
+          await copiar(m.texto);
+          const b = ev.currentTarget ?? ev.target; b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = 'Copiar'; }, 1200);
+        } }, 'Copiar'),
+        h('button', { class: 'btn btn-editar', onclick: () => abrirDlgMensagem(m) }, 'Editar'),
+        h('button', { class: 'btn perigo btn-excluir', onclick: () => { if (win.confirm(`Excluir a mensagem "${m.titulo}"?`)) aplicar(e => M.removerMensagem(e, m.id)); } }, 'Excluir')))));
+    if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.mensagens.length ? 'Nenhuma mensagem encontrada.' : 'Nenhuma mensagem ainda. Clique em "+ Nova mensagem".'));
+  }
+
+  // --- diálogos ---
+  const dlgT = $('#dlg-ticket'), dlgM = $('#dlg-mensagem');
+  dlgT.querySelector('[name=modulo]').append(...opcoes(M.MODULOS));
+  dlgT.querySelector('[name=urgencia]').append(...opcoes(M.URGENCIAS, 'Média'));
+  for (const d of [dlgT, dlgM]) d.querySelector('.btn-cancelar').addEventListener('click', () => d.close());
+
+  function abrirDlgTicket() {
+    const f = dlgT.querySelector('form');
+    f.reset();
+    if (ui.modulo) f.modulo.value = ui.modulo;
+    f.urgencia.value = 'Média';
+    dlgT.querySelector('.erro').textContent = '';
+    dlgT.showModal();
+  }
+  dlgT.querySelector('form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (!podeEditar()) return;
+    const f = ev.target;
+    try {
+      const r = M.criarTicket(estado, { numero: f.numero.value, cliente: f.cliente.value, titulo: f.titulo.value, modulo: f.modulo.value, urgencia: f.urgencia.value });
+      estado = r.estado;
+      dlgT.close();
+      ui.status = 'Aberto'; ui.selecionado = r.ticket.id;
+      agendarSalvar(); renderLista(); renderDetalhe();
+      $('#novo-andamento')?.focus();
+    } catch (e) { dlgT.querySelector('.erro').textContent = e.message; }
+  });
+
+  let editandoMsg = null;
+  function abrirDlgMensagem(m = null) {
+    editandoMsg = m;
+    const f = dlgM.querySelector('form');
+    f.titulo.value = m?.titulo ?? '';
+    f.texto.value = m?.texto ?? '';
+    dlgM.querySelector('.erro').textContent = '';
+    dlgM.showModal();
+  }
+  dlgM.querySelector('form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (!podeEditar()) return;
+    const f = ev.target;
+    try {
+      estado = editandoMsg
+        ? M.atualizarMensagem(estado, editandoMsg.id, { titulo: f.titulo.value, texto: f.texto.value })
+        : M.criarMensagem(estado, { titulo: f.titulo.value, texto: f.texto.value }).estado;
+      dlgM.close(); agendarSalvar(); renderMensagens();
+    } catch (e) { dlgM.querySelector('.erro').textContent = e.message; }
+  });
+
+  // --- navegação e controles ---
+  function trocarAba(aba) {
+    ui.aba = aba;
+    $('#aba-tickets').classList.toggle('ativa', aba === 'tickets');
+    $('#aba-mensagens').classList.toggle('ativa', aba === 'mensagens');
+    $('#view-tickets').hidden = aba !== 'tickets';
+    $('#view-mensagens').hidden = aba !== 'mensagens';
+    $('#btn-novo').textContent = aba === 'tickets' ? '+ Novo ticket' : '+ Nova mensagem';
+    render();
+  }
+  $('#aba-tickets').addEventListener('click', () => trocarAba('tickets'));
+  $('#aba-mensagens').addEventListener('click', () => trocarAba('mensagens'));
+  $('#btn-novo').addEventListener('click', () => (ui.aba === 'tickets' ? abrirDlgTicket() : abrirDlgMensagem()));
+  // Busca só redesenha a lista (não descarta o que está sendo digitado no detalhe).
+  $('#busca').addEventListener('input', (ev) => { ui.busca = ev.target.value; if (ui.aba === 'tickets') renderLista(); else renderMensagens(); });
+  for (const b of doc.querySelectorAll('.subaba')) b.addEventListener('click', () => { ui.status = b.dataset.status; renderLista(); });
+  $('#filtro-modulo').append(...opcoes(M.MODULOS));
+  $('#filtro-urgencia').append(...opcoes(M.URGENCIAS));
+  $('#filtro-modulo').addEventListener('change', (ev) => { ui.modulo = ev.target.value; renderLista(); });
+  $('#filtro-urgencia').addEventListener('change', (ev) => { ui.urgencia = ev.target.value; renderLista(); });
+
+  const fecharMenu = () => { $('.menu-dados').open = false; };
+  $('#btn-criar-arquivo').addEventListener('click', () => { fecharMenu(); criarArquivo(); });
+  $('#btn-abrir-arquivo').addEventListener('click', () => { fecharMenu(); abrirArquivo(); });
+  $('#btn-exportar').addEventListener('click', () => { fecharMenu(); storage.exportar(estado); });
+  $('#btn-importar').addEventListener('click', () => { fecharMenu(); $('#input-importar').click(); });
+  $('#input-importar').addEventListener('change', async (ev) => {
+    const arq = ev.target.files[0];
+    ev.target.value = '';
+    if (!arq) return;
+    try {
+      const novo = await storage.importar(arq);
+      if (!podeEditar()) return;
+      if (!win.confirm(`Importar "${arq.name}" (${novo.tickets.length} tickets, ${novo.mensagens.length} mensagens)? Os dados atuais serão substituídos.`)) return;
+      estado = novo; ui.selecionado = null; agendarSalvar(); render(); toast('Backup importado.');
+    } catch (e) { toast(e.message); }
+  });
+  doc.addEventListener('click', (ev) => { if (!ev.target.closest('.menu-dados')) fecharMenu(); });
+  doc.addEventListener('keydown', (ev) => {
+    if (ev.key === '/' && !ev.target.closest('input, textarea, select')) { ev.preventDefault(); $('#busca').focus(); }
+  });
+
+  function render() {
+    if (ui.aba === 'tickets') { renderLista(); renderDetalhe(); } else renderMensagens();
+  }
+
+  // --- início ---
+  // Uma aba por vez: a segunda fica somente leitura para não sobrescrever a primeira.
+  const trava = win.navigator.locks
+    ? new Promise(ok => win.navigator.locks.request('tickets-app-aba', { ifAvailable: true }, (lock) => {
+        ok(!!lock);
+        return lock ? new Promise(() => {}) : undefined;
+      })).catch(() => true)
+    : Promise.resolve(true);
+  trava.then((temTrava) => { somenteLeitura = !temTrava; return storage.carregar(); }).then((e) => { estado = e; }, (e) => toast('Erro ao carregar dados: ' + e.message))
+    .finally(() => {
+      renderBanner(); render();
+      marcarStatus(storage.situacao === 'arquivo' ? `Arquivo: ${storage.nomeArquivo}` : '');
+    });
+}
+
+
+
+iniciarApp({ win: window, doc: document, storage: criarStorage({ win: window }) });
+
+})();
+</script>
+</body>
+</html>

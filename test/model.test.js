@@ -136,3 +136,20 @@ test('validarEstado', () => {
   const ok = { versao: 1, tickets: [], mensagens: [] };
   assert.deepEqual(M.validarEstado(ok), ok);
 });
+
+test('I4: validarEstado normaliza campos ausentes e filtrar não quebra', () => {
+  const e = M.validarEstado({ versao: 1, tickets: [
+    { id: 'a', numero: '1', andamentos: [] },
+    { id: 'b', numero: '2', andamentos: [{ id: 'x', texto: 'oi' }, { lixo: true }], urgencia: 'Zzz' },
+  ], mensagens: [{ id: 'm', titulo: 'T' }] });
+  const b = e.tickets[1];
+  assert.equal(b.status, 'Aberto');
+  assert.equal(b.urgencia, 'Média');
+  assert.equal(b.modulo, 'Notas');
+  assert.equal(typeof b.abertoEm, 'string');
+  assert.equal(b.andamentos.length, 1);
+  assert.equal(typeof b.andamentos[0].em, 'string');
+  assert.equal(e.mensagens[0].texto, '');
+  assert.equal(M.filtrar(e.tickets, {}).length, 2);
+  assert.throws(() => M.validarEstado({ versao: 1, tickets: [{ id: 'a', numero: 1 }], mensagens: [] }));
+});

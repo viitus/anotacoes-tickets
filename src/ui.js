@@ -33,24 +33,37 @@ export function iniciarApp({ win, doc, storage }) {
 
   // --- estado da interface ---
   let estado = M.estadoVazio();
-  const ui = { aba: 'tickets', status: 'Aberto', modulo: '', urgencia: '', busca: '', selecionado: null, editandoAnd: null };
-  let rascunho = '';
+  const ui = { aba: 'tickets', status: 'Aberto', modulo: '', urgencia: '', busca: '', selecionado: null, editandoAnd: null, editTexto: '' };
+  const rascunhos = {}; // texto de novo andamento por ticket
+  let somenteLeitura = false;
+  function podeEditar() {
+    if (somenteLeitura) toast('Esta aba está somente para leitura: o app já está aberto em outra aba.');
+    return !somenteLeitura;
+  }
 
   // --- salvamento ---
   let timerSalvar = null, salvando = Promise.resolve();
   const statusSalvo = $('#status-salvo');
   function marcarStatus(txt, erro = false) { statusSalvo.textContent = txt; statusSalvo.classList.toggle('erro', erro); }
   function agendarSalvar() {
+    if (somenteLeitura) return;
     marcarStatus('Salvando…');
     clearTimeout(timerSalvar);
     timerSalvar = setTimeout(salvarAgora, 250);
   }
   function salvarAgora() {
     clearTimeout(timerSalvar); timerSalvar = null;
-    const snapshot = estado;
-    salvando = salvando.then(() => storage.salvar(snapshot)).then(
-      () => marcarStatus(storage.situacao === 'arquivo' ? `Salvo ✓ (${storage.nomeArquivo})` : 'Salvo no navegador ✓'),
-      (e) => { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar: ' + e.message); },
+    // Cópia no navegador é gravada na hora; o arquivo vai numa fila.
+    let dados, erroLocal = null;
+    try { dados = storage.salvarLocal(estado); }
+    catch (e) { erroLocal = e; dados = { ...estado, salvoEm: new Date().toISOString() }; }
+    salvando = salvando.then(() => storage.salvarArquivo(dados)).then(
+      () => {
+        if (erroLocal && storage.situacao !== 'arquivo') { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar no navegador: ' + erroLocal.message); return; }
+        if (timerSalvar) return;
+        marcarStatus(storage.situacao === 'arquivo' ? `Salvo ✓ (${storage.nomeArquivo})` : 'Salvo no navegador ✓');
+      },
+      (e) => { marcarStatus('Erro ao salvar!', true); toast('Erro ao salvar no arquivo: ' + e.message); },
     );
     return salvando;
   }
@@ -58,6 +71,7 @@ export function iniciarApp({ win, doc, storage }) {
   doc.addEventListener('visibilitychange', () => { if (doc.hidden && timerSalvar) salvarAgora(); });
 
   function aplicar(fn, { detalhe = true } = {}) {
+    if (!podeEditar()) { render(); return false; }
     try {
       estado = fn(estado);
     } catch (e) { toast(e.message); render(); return false; }
@@ -73,6 +87,11 @@ export function iniciarApp({ win, doc, storage }) {
     const b = $('#banner');
     b.replaceChildren();
     const s = storage.situacao;
+    if (somenteLeitura) {
+      b.hidden = false;
+      b.append('O app já está aberto em outra aba. Esta aba está somente para leitura (para não sobrescrever seus dados). Feche-a e use a outra.');
+      return;
+    }
     $('#btn-criar-arquivo').disabled = storage.modo !== 'arquivo';
     $('#btn-abrir-arquivo').disabled = storage.modo !== 'arquivo';
     if (s === 'arquivo') { b.hidden = true; return; }
@@ -86,15 +105,24 @@ export function iniciarApp({ win, doc, storage }) {
     } else if (s === 'precisa-permissao') {
       b.append(`O navegador precisa da sua permissão para continuar usando o arquivo "${storage.nomeArquivo}". As alterações estão sendo guardadas no navegador até lá. `,
         h('button', { class: 'btn primario pequeno', onclick: reconectar }, 'Reconectar arquivo'));
+    } else if (s === 'erro-arquivo') {
+      b.append(`Não foi possível ler o arquivo "${storage.nomeArquivo}" (${storage.erroArquivo}). Exibindo a cópia do navegador; nada será gravado no arquivo até resolver. `,
+        h('button', { class: 'btn primario pequeno', onclick: reconectar }, 'Tentar novamente'),
+        h('button', { class: 'btn pequeno', onclick: abrirArquivo }, 'Abrir outro arquivo'),
+        h('button', { class: 'btn pequeno', onclick: criarArquivo }, 'Criar arquivo novo'));
     }
   }
 
   async function criarArquivo() {
+    if (!podeEditar()) return;
     try { await storage.criarArquivo(estado); renderBanner(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`); toast('Arquivo criado. Os dados serão salvos nele automaticamente.'); }
     catch (e) { if (e.name !== 'AbortError') toast('Não foi possível criar o arquivo: ' + e.message); }
   }
   async function abrirArquivo() {
+    if (!podeEditar()) return;
     if (!win.confirm('Abrir outro arquivo substitui os dados exibidos pelos do arquivo escolhido. Continuar?')) return;
+    if (timerSalvar) salvarAgora();
+    await salvando;
     try { estado = await storage.abrirArquivo(); ui.selecionado = null; renderBanner(); render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`); }
     catch (e) { if (e.name !== 'AbortError') toast(e.message); }
   }
@@ -102,8 +130,9 @@ export function iniciarApp({ win, doc, storage }) {
     try {
       const r = await storage.reconectar();
       if (!r) { toast('Permissão não concedida.'); return; }
-      estado = r; renderBanner(); render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`);
+      estado = r; render(); marcarStatus(`Salvo ✓ (${storage.nomeArquivo})`);
     } catch (e) { toast('Erro ao reconectar: ' + e.message); }
+    renderBanner();
   }
 
   // --- lista de tickets ---
@@ -132,7 +161,7 @@ export function iniciarApp({ win, doc, storage }) {
   }
 
   function selecionar(id) {
-    ui.selecionado = id; ui.editandoAnd = null; rascunho = '';
+    ui.selecionado = id; ui.editandoAnd = null;
     renderLista(); renderDetalhe();
   }
 
@@ -162,13 +191,14 @@ export function iniciarApp({ win, doc, storage }) {
     }
     renderCabecalho();
 
-    const ta = h('textarea', { id: 'novo-andamento', placeholder: 'Novo andamento… (ex.: Enviei log para o N2)', value: rascunho,
-      oninput: (ev) => { rascunho = ev.target.value; },
+    const ta = h('textarea', { id: 'novo-andamento', placeholder: 'Novo andamento… (ex.: Enviei log para o N2)', value: rascunhos[t.id] ?? '',
+      oninput: (ev) => { rascunhos[t.id] = ev.target.value; },
       onkeydown: (ev) => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); adicionar(); } } });
     function adicionar() {
       if (!ta.value.trim()) return;
-      rascunho = '';
-      aplicar(e => M.addAndamento(e, t.id, ta.value));
+      const texto = ta.value;
+      if (aplicar(e => M.addAndamento(e, t.id, texto))) delete rascunhos[t.id];
+      renderDetalhe();
       $('#novo-andamento')?.focus();
     }
 
@@ -195,10 +225,10 @@ export function iniciarApp({ win, doc, storage }) {
 
   function itemAndamento(t, a) {
     if (ui.editandoAnd === a.id) {
-      const ta = h('textarea', { value: a.texto });
+      const ta = h('textarea', { value: ui.editTexto, oninput: (ev) => { ui.editTexto = ev.target.value; } });
       const salvar = () => { ui.editandoAnd = null; aplicar(e => M.editarAndamento(e, t.id, a.id, ta.value)); };
       ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.ctrlKey) salvar(); if (ev.key === 'Escape') { ui.editandoAnd = null; renderDetalhe(); } });
-      setTimeout(() => ta.focus());
+      if (ui.focarEdicao) { ui.focarEdicao = false; setTimeout(() => ta.focus()); }
       return h('li', { class: 'andamento' }, h('div', { class: 'quando' }, fmtData(a.em)), ta,
         h('div', { class: 'acoes-and', style: 'visibility:visible;display:flex;gap:4px;margin-top:4px' },
           h('button', { class: 'btn primario pequeno', onclick: salvar }, 'Salvar'),
@@ -207,7 +237,7 @@ export function iniciarApp({ win, doc, storage }) {
     return h('li', { class: 'andamento' + (a.auto ? ' auto' : '') },
       h('div', { class: 'quando' }, fmtData(a.em),
         h('span', { class: 'acoes-and' },
-          a.auto ? null : h('button', { class: 'btn pequeno', onclick: () => { ui.editandoAnd = a.id; renderDetalhe(); } }, 'Editar'),
+          a.auto ? null : h('button', { class: 'btn pequeno', onclick: () => { ui.editandoAnd = a.id; ui.editTexto = a.texto; ui.focarEdicao = true; renderDetalhe(); } }, 'Editar'),
           h('button', { class: 'btn pequeno perigo', onclick: () => { if (win.confirm('Excluir este andamento?')) aplicar(e => M.removerAndamento(e, t.id, a.id)); } }, 'Excluir'))),
       h('div', { class: 'txt' }, a.texto));
   }
@@ -253,12 +283,13 @@ export function iniciarApp({ win, doc, storage }) {
   }
   dlgT.querySelector('form').addEventListener('submit', (ev) => {
     ev.preventDefault();
+    if (!podeEditar()) return;
     const f = ev.target;
     try {
       const r = M.criarTicket(estado, { numero: f.numero.value, cliente: f.cliente.value, titulo: f.titulo.value, modulo: f.modulo.value, urgencia: f.urgencia.value });
       estado = r.estado;
       dlgT.close();
-      ui.status = 'Aberto'; ui.selecionado = r.ticket.id; rascunho = '';
+      ui.status = 'Aberto'; ui.selecionado = r.ticket.id;
       agendarSalvar(); renderLista(); renderDetalhe();
       $('#novo-andamento')?.focus();
     } catch (e) { dlgT.querySelector('.erro').textContent = e.message; }
@@ -275,6 +306,7 @@ export function iniciarApp({ win, doc, storage }) {
   }
   dlgM.querySelector('form').addEventListener('submit', (ev) => {
     ev.preventDefault();
+    if (!podeEditar()) return;
     const f = ev.target;
     try {
       estado = editandoMsg
@@ -297,7 +329,8 @@ export function iniciarApp({ win, doc, storage }) {
   $('#aba-tickets').addEventListener('click', () => trocarAba('tickets'));
   $('#aba-mensagens').addEventListener('click', () => trocarAba('mensagens'));
   $('#btn-novo').addEventListener('click', () => (ui.aba === 'tickets' ? abrirDlgTicket() : abrirDlgMensagem()));
-  $('#busca').addEventListener('input', (ev) => { ui.busca = ev.target.value; render(); });
+  // Busca só redesenha a lista (não descarta o que está sendo digitado no detalhe).
+  $('#busca').addEventListener('input', (ev) => { ui.busca = ev.target.value; if (ui.aba === 'tickets') renderLista(); else renderMensagens(); });
   for (const b of doc.querySelectorAll('.subaba')) b.addEventListener('click', () => { ui.status = b.dataset.status; renderLista(); });
   $('#filtro-modulo').append(...opcoes(M.MODULOS));
   $('#filtro-urgencia').append(...opcoes(M.URGENCIAS));
@@ -315,6 +348,7 @@ export function iniciarApp({ win, doc, storage }) {
     if (!arq) return;
     try {
       const novo = await storage.importar(arq);
+      if (!podeEditar()) return;
       if (!win.confirm(`Importar "${arq.name}" (${novo.tickets.length} tickets, ${novo.mensagens.length} mensagens)? Os dados atuais serão substituídos.`)) return;
       estado = novo; ui.selecionado = null; agendarSalvar(); render(); toast('Backup importado.');
     } catch (e) { toast(e.message); }
@@ -329,7 +363,14 @@ export function iniciarApp({ win, doc, storage }) {
   }
 
   // --- início ---
-  storage.carregar().then((e) => { estado = e; }, (e) => toast('Erro ao carregar dados: ' + e.message))
+  // Uma aba por vez: a segunda fica somente leitura para não sobrescrever a primeira.
+  const trava = win.navigator.locks
+    ? new Promise(ok => win.navigator.locks.request('tickets-app-aba', { ifAvailable: true }, (lock) => {
+        ok(!!lock);
+        return lock ? new Promise(() => {}) : undefined;
+      })).catch(() => true)
+    : Promise.resolve(true);
+  trava.then((temTrava) => { somenteLeitura = !temTrava; return storage.carregar(); }).then((e) => { estado = e; }, (e) => toast('Erro ao carregar dados: ' + e.message))
     .finally(() => {
       renderBanner(); render();
       marcarStatus(storage.situacao === 'arquivo' ? `Arquivo: ${storage.nomeArquivo}` : '');

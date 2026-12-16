@@ -142,11 +142,26 @@ export function validarEstado(obj) {
   if (!obj || typeof obj !== 'object') erro('não é um objeto');
   if (obj.versao !== 1) erro('versão desconhecida');
   if (!Array.isArray(obj.tickets) || !Array.isArray(obj.mensagens)) erro('listas ausentes');
-  for (const t of obj.tickets) {
-    if (!t || typeof t.id !== 'string' || typeof t.numero !== 'string' || !Array.isArray(t.andamentos)) erro('ticket malformado');
-  }
-  for (const m of obj.mensagens) {
+  const ehData = (v) => typeof v === 'string' && !isNaN(Date.parse(v));
+  const tickets = obj.tickets.map(t => {
+    if (!t || typeof t.id !== 'string' || typeof t.numero !== 'string') erro('ticket malformado');
+    const ands = (Array.isArray(t.andamentos) ? t.andamentos : []).filter(a => a && typeof a.texto === 'string');
+    const abertoEm = ehData(t.abertoEm) ? t.abertoEm
+      : ands.map(a => a.em).filter(ehData).sort()[0] ?? new Date().toISOString();
+    return {
+      ...t,
+      cliente: typeof t.cliente === 'string' ? t.cliente : '',
+      titulo: typeof t.titulo === 'string' ? t.titulo : '',
+      modulo: MODULOS.includes(t.modulo) ? t.modulo : MODULOS[0],
+      urgencia: URGENCIAS.includes(t.urgencia) ? t.urgencia : 'Média',
+      status: STATUS.includes(t.status) ? t.status : 'Aberto',
+      abertoEm,
+      andamentos: ands.map(a => ({ ...a, id: typeof a.id === 'string' ? a.id : novoId(), em: ehData(a.em) ? a.em : abertoEm })),
+    };
+  });
+  const mensagens = obj.mensagens.map(m => {
     if (!m || typeof m.id !== 'string' || typeof m.titulo !== 'string') erro('mensagem malformada');
-  }
-  return obj;
+    return { ...m, texto: typeof m.texto === 'string' ? m.texto : '' };
+  });
+  return { ...obj, tickets, mensagens };
 }

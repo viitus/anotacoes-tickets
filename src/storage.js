@@ -46,8 +46,8 @@ export function criarStorage({ win, idb = criarIdbHandles(win) }) {
       return t ? parse(t) : null;
     } catch { return null; }
   };
-  const lerArquivo = async () => {
-    const texto = await (await handle.getFile()).text();
+  const lerArquivo = async (h = handle) => {
+    const texto = await (await h.getFile()).text();
     return texto.trim() ? parse(texto) : null;
   };
   const gravarArquivo = async (texto) => {
@@ -59,6 +59,7 @@ export function criarStorage({ win, idb = criarIdbHandles(win) }) {
   const s = {
     modo: temApi ? 'arquivo' : 'local',
     situacao: temApi ? 'sem-arquivo' : 'local',
+    erroArquivo: null,
     get nomeArquivo() { return handle?.name ?? null; },
 
     async carregar() {
@@ -68,16 +69,33 @@ export function criarStorage({ win, idb = criarIdbHandles(win) }) {
       if (!handle) { s.situacao = 'sem-arquivo'; return local ?? estadoVazio(); }
       permitido = (await handle.queryPermission({ mode: 'readwrite' })) === 'granted';
       if (!permitido) { s.situacao = 'precisa-permissao'; return local ?? estadoVazio(); }
-      s.situacao = 'arquivo';
-      return maisRecente(await lerArquivo(), local) ?? estadoVazio();
+      try {
+        const doArquivo = await lerArquivo();
+        s.situacao = 'arquivo'; s.erroArquivo = null;
+        return maisRecente(doArquivo, local) ?? estadoVazio();
+      } catch (e) {
+        // Nunca gravar por cima de um arquivo que não conseguimos ler.
+        permitido = false; s.situacao = 'erro-arquivo'; s.erroArquivo = e.message;
+        return local ?? estadoVazio();
+      }
+    },
+
+    // Grava a cópia no navegador imediatamente (síncrono). Lança se o navegador recusar.
+    salvarLocal(estado) {
+      const dados = { ...estado, salvoEm: new Date().toISOString() };
+      win.localStorage.setItem(CHAVE, JSON.stringify(dados));
+      return dados;
+    },
+
+    async salvarArquivo(dados) {
+      if (handle && permitido) await gravarArquivo(JSON.stringify(dados, null, 2));
+      return dados;
     },
 
     async salvar(estado) {
-      const dados = { ...estado, salvoEm: new Date().toISOString() };
-      const texto = JSON.stringify(dados, null, 2);
-      win.localStorage.setItem(CHAVE, texto);
-      if (handle && permitido) await gravarArquivo(texto);
-      return dados;
+      let dados = { ...estado, salvoEm: new Date().toISOString() };
+      try { dados = s.salvarLocal(estado); } catch { /* arquivo ainda é gravado */ }
+      return s.salvarArquivo(dados);
     },
 
     async criarArquivo(estadoAtual) {
@@ -85,9 +103,9 @@ export function criarStorage({ win, idb = criarIdbHandles(win) }) {
         suggestedName: 'tickets.json',
         types: [{ description: 'Dados de tickets', accept: { 'application/json': ['.json'] } }],
       });
-      handle = h; permitido = true;
       await idb.set(h);
-      s.situacao = 'arquivo';
+      handle = h; permitido = true;
+      s.situacao = 'arquivo'; s.erroArquivo = null;
       return s.salvar(estadoAtual);
     },
 
@@ -95,26 +113,25 @@ export function criarStorage({ win, idb = criarIdbHandles(win) }) {
       const [h] = await win.showOpenFilePicker({
         types: [{ description: 'Dados de tickets', accept: { 'application/json': ['.json'] } }],
       });
-      const anterior = handle;
-      handle = h;
-      try {
-        if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('Permissão negada para o arquivo');
-        const estado = (await lerArquivo()) ?? estadoVazio();
-        permitido = true;
-        await idb.set(h);
-        s.situacao = 'arquivo';
-        win.localStorage.setItem(CHAVE, JSON.stringify(estado));
-        return estado;
-      } catch (e) { handle = anterior; throw e; }
+      // Só troca o arquivo ativo depois de lê-lo com sucesso.
+      if ((await h.requestPermission({ mode: 'readwrite' })) !== 'granted') throw new Error('Permissão negada para o arquivo');
+      const estado = (await lerArquivo(h)) ?? estadoVazio();
+      await idb.set(h);
+      handle = h; permitido = true;
+      s.situacao = 'arquivo'; s.erroArquivo = null;
+      win.localStorage.setItem(CHAVE, JSON.stringify(estado));
+      return estado;
     },
 
     async reconectar() {
       if (!handle) return null;
       if ((await handle.requestPermission({ mode: 'readwrite' })) !== 'granted') return null;
+      let doArquivo;
+      try { doArquivo = await lerArquivo(); }
+      catch (e) { permitido = false; s.situacao = 'erro-arquivo'; s.erroArquivo = e.message; throw e; }
       permitido = true;
-      s.situacao = 'arquivo';
-      const estado = maisRecente(await lerArquivo(), lerLocal()) ?? estadoVazio();
-      return s.salvar(estado);
+      s.situacao = 'arquivo'; s.erroArquivo = null;
+      return s.salvar(maisRecente(doArquivo, lerLocal()) ?? estadoVazio());
     },
 
     exportar(estado) {

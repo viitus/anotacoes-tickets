@@ -104,3 +104,51 @@ test('localStorage corrompido não quebra o carregar', async () => {
   const s = criarStorage({ win, idb: fakeIdb() });
   assert.deepEqual((await s.carregar()).tickets, []);
 });
+
+test('C1: arquivo ilegível na abertura usa cópia local e NÃO grava no arquivo', async () => {
+  for (const quebra of ['getFile', 'json']) {
+    const h = fakeHandle('{lixo');
+    if (quebra === 'getFile') h.getFile = async () => { throw new Error('NotFoundError'); };
+    const win = { localStorage: fakeLocal(), showSaveFilePicker() {} };
+    win.localStorage.setItem('tickets-app', JSON.stringify(estado(9)));
+    const s = criarStorage({ win, idb: fakeIdb(h) });
+    const r = await s.carregar();
+    assert.equal(r.tickets[0].numero, '9');
+    assert.equal(s.situacao, 'erro-arquivo');
+    assert.ok(s.erroArquivo);
+    await s.salvar(estado(10));
+    assert.equal(h.escritas, 0);
+  }
+});
+
+test('I1: salvar durante abrirArquivo não escreve no arquivo novo', async () => {
+  const a = fakeHandle(JSON.stringify(estado(1)));
+  const b = fakeHandle(JSON.stringify(estado(2)));
+  let liberar;
+  b.requestPermission = () => new Promise(ok => { liberar = () => ok('granted'); });
+  const win = { localStorage: fakeLocal(), showSaveFilePicker() {}, showOpenFilePicker: async () => [b] };
+  const s = criarStorage({ win, idb: fakeIdb(a) });
+  await s.carregar();
+  const p = s.abrirArquivo();
+  await new Promise(r => setTimeout(r, 0));
+  await s.salvar(estado(99));
+  liberar();
+  const r = await p;
+  assert.equal(b.escritas, 0);
+  assert.equal(r.tickets[0].numero, '2');
+});
+
+test('I3: salvarLocal é síncrono e falha local não impede gravar arquivo', async () => {
+  const h = fakeHandle(JSON.stringify(estado(1)));
+  const win = { localStorage: fakeLocal(), showSaveFilePicker() {} };
+  const s = criarStorage({ win, idb: fakeIdb(h) });
+  await s.carregar();
+  const dados = s.salvarLocal(estado(3));
+  assert.equal(JSON.parse(win.localStorage.getItem('tickets-app')).tickets[0].numero, '3');
+  win.localStorage.setItem = () => { throw new Error('QuotaExceeded'); };
+  assert.throws(() => s.salvarLocal(estado(4)), /Quota/);
+  await s.salvarArquivo({ ...dados, tickets: estado(4).tickets });
+  assert.equal(JSON.parse(h.conteudo).tickets[0].numero, '4');
+  await s.salvar(estado(5)); // salvar completo também grava arquivo mesmo com local falhando
+  assert.equal(JSON.parse(h.conteudo).tickets[0].numero, '5');
+});

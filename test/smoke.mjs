@@ -104,6 +104,32 @@ await page.waitForTimeout(200);
 assert.match(await page.locator('#toast').innerText(), /inválido/i);
 assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 2);
 
+
+// --- M2: rascunho de andamento sobrevive à troca de ticket ---
+await page.click('.subaba[data-status=""]');
+await page.locator('#lista-tickets .ticket-item', { hasText: '48190' }).click();
+await page.fill('#novo-andamento', 'rascunho pendente');
+await page.locator('#lista-tickets .ticket-item', { hasText: '48213' }).click();
+await page.locator('#lista-tickets .ticket-item', { hasText: '48190' }).click();
+assert.equal(await page.inputValue('#novo-andamento'), 'rascunho pendente');
+
+// --- M1: digitar na busca não descarta edição de andamento ---
+await page.locator('#lista-tickets .ticket-item', { hasText: '48213' }).click();
+await page.locator('#timeline .andamento').last().hover();
+await page.locator('#timeline .andamento').last().locator('button', { hasText: 'Editar' }).click();
+await page.locator('#timeline textarea').fill('texto editado');
+await page.click('#busca');
+await page.keyboard.type('4');
+assert.equal(await page.locator('#timeline textarea').inputValue(), 'texto editado');
+assert.equal(await page.evaluate(() => document.activeElement.id), 'busca');
+await page.fill('#busca', '');
+
+// --- I2: segunda aba fica somente leitura ---
+const outra = await nova(ctx);
+await outra.waitForTimeout(300);
+assert.match(await outra.locator('#banner').innerText(), /outra aba/i);
+await outra.close();
+
 // --- modo arquivo: banner pede para escolher onde salvar ---
 const ctx2 = await browser.newContext();
 const p2 = await nova(ctx2, { semApi: false });
