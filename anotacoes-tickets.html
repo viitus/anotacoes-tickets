@@ -194,7 +194,7 @@ body.redimensionando { user-select: none; }
 
 /* Cor de cada status: aba ativa preenchida e fundo da página levemente tingido */
 .subaba[data-status="Aberto"] { --st: var(--st-aberto); }
-.subaba[data-status="Retorno ao cliente"] { --st: var(--st-retorno); }
+.subaba[data-status="Retorno"] { --st: var(--st-retorno); }
 .subaba[data-status="Fechado"] { --st: var(--st-fechado); }
 .subaba[data-status]:not([data-status=""]).ativa { background: var(--st); color: #fff; border-bottom-color: var(--st); }
 .subaba[data-status]:not([data-status=""]).ativa .qtd { background: rgba(255,255,255,.25); }
@@ -265,7 +265,7 @@ body[data-status-cor="fechado"] { background: color-mix(in srgb, var(--st-fechad
   <section class="coluna-lista">
     <div class="subabas">
       <button class="subaba ativa" data-status="Aberto">Abertos</button>
-      <button class="subaba" data-status="Retorno ao cliente">Retorno ao cliente</button>
+      <button class="subaba" data-status="Retorno">Retorno</button>
       <button class="subaba" data-status="Fechado">Fechados</button>
       <button class="subaba" data-status="">Todos</button>
     </div>
@@ -311,7 +311,7 @@ body[data-status-cor="fechado"] { background: color-mix(in srgb, var(--st-fechad
 
 const MODULOS = ['Notas', 'Protesto', 'RTDPJ'];
 const URGENCIAS = ['Baixa', 'Média', 'Alta', 'Urgente'];
-const STATUS = ['Aberto', 'Retorno ao cliente', 'Fechado'];
+const STATUS = ['Aberto', 'Retorno', 'Fechado'];
 
 function estadoVazio() {
   return { versao: 1, tickets: [], mensagens: [] };
@@ -957,7 +957,7 @@ function iniciarApp({ win, doc, storage }) {
     const ano = d.getFullYear() !== new Date().getFullYear() ? '/' + d.getFullYear() : '';
     return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}${ano} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
-  const chaveStatus = (st) => ({ 'Aberto': 'aberto', 'Retorno ao cliente': 'retorno', 'Fechado': 'fechado' })[st] || 'todos';
+  const chaveStatus = (st) => ({ 'Aberto': 'aberto', 'Retorno': 'retorno', 'Fechado': 'fechado' })[st] || 'todos';
   // Cor do status da aba ativa: tinge o fundo para ver de longe em qual aba está.
   function corDaAba() {
     doc.body.dataset.statusCor = ui.aba === 'tickets' && !ui.soVencidos ? chaveStatus(ui.status) : 'todos';
