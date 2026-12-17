@@ -316,6 +316,33 @@ assert.doesNotMatch(await page.locator('#detalhe').innerText(), /\b(null|undefin
   await ctx4.close();
 }
 
+// --- minimizar o painel de detalhes ---
+{
+  const ctx6 = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await (await ctx6.newPage()).goto('file://' + path.resolve('test/guarda.html'));
+  const q = await nova(ctx6);
+  await criarTicket(q, { numero: '501', cliente: 'C', titulo: 'T', modulo: 'Notas', urgencia: 'Baixa' });
+  const larguraLista = async (pg) => (await pg.locator('.coluna-lista').boundingBox()).width;
+  const antes = await larguraLista(q);
+  await q.click('#detalhe .btn-recolher');
+  assert.ok(await q.locator('#detalhe').isHidden());
+  assert.ok(await q.locator('#barra-detalhe').isVisible());
+  assert.ok(await larguraLista(q) > antes + 300, 'lista ocupa o espaço');
+  // lembra ao reabrir
+  const q2 = await reabrir(q);
+  assert.ok(await q2.locator('#detalhe').isHidden());
+  // clicar num ticket reabre o painel com ele
+  await q2.locator('#lista-tickets .ticket-item').first().click();
+  assert.ok(await q2.locator('#detalhe').isVisible());
+  assert.match(await q2.locator('#detalhe h2').innerText(), /501/);
+  // minimizar pelo estado vazio e reabrir pela barra
+  await q2.click('#detalhe .btn-recolher');
+  await q2.click('#barra-detalhe');
+  assert.ok(await q2.locator('#detalhe').isVisible());
+  assert.ok(await q2.locator('#barra-detalhe').isHidden());
+  await ctx6.close();
+}
+
 // --- mensagens: cartões e caixa de edição ajustáveis, tamanho lembrado ---
 {
   const ctx5 = await browser.newContext({ viewport: { width: 1300, height: 850 } });

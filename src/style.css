@@ -195,3 +195,19 @@ body[data-status-cor="fechado"] { background: color-mix(in srgb, var(--st-fechad
 :root[data-tema="escuro"] body[data-status-cor="aberto"] { background: color-mix(in srgb, var(--st-aberto) 24%, var(--bg)); }
 :root[data-tema="escuro"] body[data-status-cor="retorno"] { background: color-mix(in srgb, var(--st-retorno) 24%, var(--bg)); }
 :root[data-tema="escuro"] body[data-status-cor="fechado"] { background: color-mix(in srgb, var(--st-fechado) 24%, var(--bg)); }
+
+/* Painel de detalhes minimizado */
+.barra-detalhe { display: none; }
+#view-tickets.recolhido .detalhe, #view-tickets.recolhido .divisor { display: none; }
+#view-tickets.recolhido .coluna-lista { flex: 1; width: auto; max-width: none; height: auto; max-height: none; }
+#view-tickets.recolhido .barra-detalhe { display: flex; align-items: center; justify-content: center; flex: none; width: 30px; margin-left: 10px;
+  background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; color: var(--suave); cursor: pointer; }
+#view-tickets.recolhido .barra-detalhe:hover { color: var(--primaria); background: var(--hover); }
+.barra-detalhe .ico { width: 18px; height: 18px; }
+.detalhe > .btn-recolher { position: absolute; top: 12px; right: 12px; }
+.detalhe { position: relative; }
+@media (orientation: portrait) {
+  #view-tickets.recolhido .barra-detalhe { width: auto; height: 30px; margin: 10px 0 0; }
+  .barra-detalhe .ico { transform: rotate(90deg); }
+  .btn-recolher .ico { transform: rotate(90deg); }
+}

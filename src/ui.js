@@ -28,6 +28,8 @@ export function iniciarApp({ win, doc, storage }) {
     cima: '<path d="M12 19V5M5 12l7-7 7 7"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
+    recolher: '<path d="m9 18 6-6-6-6"/>',
+    expandir: '<path d="m15 18-6-6 6-6"/>',
   };
   function icone(nome) {
     const s = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -240,7 +242,18 @@ export function iniciarApp({ win, doc, storage }) {
     bn.textContent = p === 'granted' ? 'Notificações ativadas' : p === 'denied' ? 'Notificações bloqueadas no navegador' : p === 'indisponivel' ? 'Notificações indisponíveis' : 'Ativar notificações';
   }
 
+  // Minimizar o painel de detalhes: vira uma barra fina; clicar num ticket reabre.
+  function btnRecolher() {
+    return h('button', { class: 'btn-icone btn-recolher', title: 'Minimizar painel (ver só a lista)', onclick: () => definirRecolhido(true) }, icone('recolher'));
+  }
+  function definirRecolhido(v) {
+    ui.recolhido = v;
+    try { win.localStorage.setItem('tickets-app-recolhido', v ? '1' : '0'); } catch { /* sem persistência */ }
+    $('#view-tickets').classList.toggle('recolhido', v);
+  }
+
   function selecionar(id) {
+    if (ui.recolhido) definirRecolhido(false);
     ui.selecionado = id; ui.editandoAnd = null; ui.lembreteAberto = null;
     renderLista(); renderDetalhe();
   }
@@ -249,7 +262,7 @@ export function iniciarApp({ win, doc, storage }) {
   function renderDetalhe() {
     const box = $('#detalhe');
     const t = estado.tickets.find(x => x.id === ui.selecionado);
-    if (!t) { box.replaceChildren(h('div', { class: 'vazio' }, 'Selecione um ticket na lista para ver os detalhes e o histórico.')); return; }
+    if (!t) { box.replaceChildren(h('div', { class: 'vazio' }, 'Selecione um ticket na lista para ver os detalhes e o histórico.'), btnRecolher()); return; }
 
     const campo = (rotulo, nome, el, cls) => h('label', { class: cls }, rotulo, el);
     const alterar = (nome) => (ev) => {
@@ -273,7 +286,7 @@ export function iniciarApp({ win, doc, storage }) {
         } }, icone('prancheta'), 'Copiar resumo'),
         h('button', { class: 'btn perigo pequeno', onclick: () => {
           if (win.confirm(`Excluir o ticket #${tk.numero} e todo o histórico?`)) { ui.selecionado = null; aplicar(e => M.removerTicket(e, tk.id)); }
-        } }, 'Excluir ticket')));
+        } }, 'Excluir ticket'), btnRecolher()));
     }
     renderCabecalho();
 
@@ -531,6 +544,11 @@ export function iniciarApp({ win, doc, storage }) {
     mostrarTema();
   });
   mostrarTema();
+
+  const barraDetalhe = $('#barra-detalhe');
+  barraDetalhe.append(icone('expandir'));
+  barraDetalhe.addEventListener('click', () => definirRecolhido(false));
+  definirRecolhido(lerPref('tickets-app-recolhido') === '1');
 
   // Tamanhos ajustáveis (lista × anotações e caixa de novo andamento), lembrados neste navegador.
   const PREF_TAM = { larg: 'tickets-app-lista-larg', alt: 'tickets-app-lista-alt', and: 'tickets-app-and-alt' };
