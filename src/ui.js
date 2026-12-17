@@ -402,19 +402,75 @@ export function iniciarApp({ win, doc, storage }) {
     const lista = estado.mensagens.filter(m => termos.every(x => M.normalizar(m.titulo + ' ' + m.texto).includes(x)));
     const ul = $('#lista-mensagens');
     const tams = tamanhosMsg();
-    ul.replaceChildren(...lista.map(m => h('li', { class: 'mensagem' + (tams[m.id] ? ' ajustado' : ''), 'data-id': m.id,
-      style: tams[m.id] ? `width:${tams[m.id].w}px;height:${tams[m.id].h}px` : null,
-      title: 'Arraste o canto inferior direito para ajustar o tamanho' },
-      h('h3', {}, m.titulo),
-      h('div', { class: 'txt' }, m.texto),
+    ul.replaceChildren(...lista.map(m => cartaoMensagem(m, tams[m.id])));
+    if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.mensagens.length ? 'Nenhuma mensagem encontrada.' : 'Nenhuma mensagem ainda. Clique em "+ Nova mensagem".'));
+  }
+
+  // Cartão de mensagem editável no próprio lugar: clique e digite; salva ao sair do campo, Esc desfaz.
+  const msgAtual = (id) => estado.mensagens.find(x => x.id === id);
+  function cartaoMensagem(m, tam) {
+    const ro = somenteLeitura;
+    const titulo = h('input', { class: 'msg-titulo', name: 'titulo', value: m.titulo, readOnly: ro, placeholder: 'Título da mensagem', title: 'Clique para editar o título' });
+    const texto = h('textarea', { class: 'msg-texto', name: 'texto', value: m.texto, readOnly: ro, placeholder: 'Texto da mensagem…', title: 'Clique para editar o texto' });
+    const ajustarAltura = () => {
+      if (li.classList.contains('ajustado')) { texto.style.height = ''; return; }
+      texto.style.height = 'auto';
+      texto.style.height = Math.min(220, Math.max(44, texto.scrollHeight + 2)) + 'px';
+    };
+    for (const campo of [titulo, texto]) {
+      let original = '';
+      campo.addEventListener('focus', () => { original = campo.value; });
+      campo.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') { campo.value = original; ajustarAltura(); campo.blur(); }
+        if (ev.key === 'Enter' && campo === titulo) { ev.preventDefault(); texto.focus(); }
+      });
+      campo.addEventListener('blur', () => {
+        const atual = msgAtual(m.id);
+        if (!atual || ro) return;
+        const nome = campo.name;
+        if (campo.value === atual[nome]) return;
+        if (nome === 'titulo' && !campo.value.trim()) {
+          if (ui.msgNova === m.id) return; // cartão novo: decide ao sair do cartão
+          campo.value = atual.titulo; toast('O título não pode ficar vazio.'); return;
+        }
+        if (!podeEditar()) { campo.value = atual[nome]; return; }
+        estado = M.atualizarMensagem(estado, m.id, { [nome]: campo.value });
+        agendarSalvar();
+      });
+    }
+    texto.addEventListener('input', ajustarAltura);
+    const li = h('li', { class: 'mensagem' + (tam ? ' ajustado' : ''), 'data-id': m.id,
+      style: tam ? `width:${tam.w}px;height:${tam.h}px` : null,
+      onfocusout: (ev) => {
+        // Cartão novo deixado sem nada escrito: some.
+        if (ui.msgNova !== m.id || li.contains(ev.relatedTarget)) return;
+        ui.msgNova = null;
+        if (!titulo.value.trim() && !texto.value.trim()) { estado = M.removerMensagem(estado, m.id); agendarSalvar(); renderMensagens(); }
+        else if (!titulo.value.trim()) { estado = M.atualizarMensagem(estado, m.id, { titulo: 'Sem título', texto: texto.value }); agendarSalvar(); titulo.value = 'Sem título'; }
+      } },
+      titulo, texto,
       h('div', { class: 'acoes' },
         h('button', { class: 'btn primario btn-copiar', onclick: async (ev) => {
-          await copiar(m.texto);
-          const b = ev.currentTarget ?? ev.target; b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = 'Copiar'; }, 1200);
+          const b = ev.currentTarget ?? ev.target;
+          await copiar(texto.value);
+          b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = 'Copiar'; }, 1200);
         } }, 'Copiar'),
-        h('button', { class: 'btn btn-editar', onclick: () => abrirDlgMensagem(m) }, 'Editar'),
-        h('button', { class: 'btn perigo btn-excluir', onclick: () => { if (win.confirm(`Excluir a mensagem "${m.titulo}"?`)) aplicar(e => M.removerMensagem(e, m.id)); } }, 'Excluir')))));
-    if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.mensagens.length ? 'Nenhuma mensagem encontrada.' : 'Nenhuma mensagem ainda. Clique em "+ Nova mensagem".'));
+        h('button', { class: 'btn perigo btn-excluir', onclick: () => {
+          const atual = msgAtual(m.id);
+          if (atual && win.confirm(`Excluir a mensagem "${atual.titulo}"?`)) aplicar(e => M.removerMensagem(e, m.id));
+        } }, 'Excluir')));
+    win.requestAnimationFrame(ajustarAltura);
+    return li;
+  }
+  function novaMensagem() {
+    if (!podeEditar()) return;
+    ui.busca = ''; $('#busca').value = '';
+    const { estado: e, mensagem } = M.criarMensagem(estado, { titulo: 'Nova mensagem', texto: '' });
+    estado = { ...e, mensagens: [mensagem, ...e.mensagens.filter(x => x.id !== mensagem.id)] }; // no início da lista
+    ui.msgNova = mensagem.id;
+    agendarSalvar(); renderMensagens();
+    const t = doc.querySelector(`#lista-mensagens .mensagem[data-id="${mensagem.id}"] .msg-titulo`);
+    t.value = ''; t.focus();
   }
 
   // Tamanhos das mensagens (preferência de tela, fica só neste navegador; não vai para o arquivo de dados).
@@ -438,20 +494,19 @@ export function iniciarApp({ win, doc, storage }) {
     t[el.dataset.id] = { w: el.offsetWidth, h: el.offsetHeight };
     gravarJson('tickets-app-tam-msg', t);
   });
-  aoRedimensionar('#dlg-mensagem textarea', (el) => gravarJson('tickets-app-tam-dlg-msg', { w: el.offsetWidth, h: el.offsetHeight }));
   // Duplo clique no título do cartão volta ao tamanho padrão.
   doc.addEventListener('dblclick', (ev) => {
     const card = ev.target.closest?.('#lista-mensagens .mensagem.ajustado');
-    if (!card || !ev.target.closest('h3')) return;
+    if (!card || ev.target !== card) return; // duplo clique na borda/fundo do cartão
     const t = tamanhosMsg(); delete t[card.dataset.id]; gravarJson('tickets-app-tam-msg', t);
     renderMensagens();
   });
 
   // --- diálogos ---
-  const dlgT = $('#dlg-ticket'), dlgM = $('#dlg-mensagem');
+  const dlgT = $('#dlg-ticket');
   dlgT.querySelector('[name=modulo]').append(...opcoes(M.MODULOS));
   dlgT.querySelector('[name=urgencia]').append(...opcoes(M.URGENCIAS, 'Média'));
-  for (const d of [dlgT, dlgM]) d.querySelector('.btn-cancelar').addEventListener('click', () => d.close());
+  for (const d of [dlgT]) d.querySelector('.btn-cancelar').addEventListener('click', () => d.close());
 
   function abrirDlgTicket() {
     const f = dlgT.querySelector('form');
@@ -475,28 +530,6 @@ export function iniciarApp({ win, doc, storage }) {
     } catch (e) { dlgT.querySelector('.erro').textContent = e.message; }
   });
 
-  let editandoMsg = null;
-  function abrirDlgMensagem(m = null) {
-    editandoMsg = m;
-    const f = dlgM.querySelector('form');
-    f.titulo.value = m?.titulo ?? '';
-    f.texto.value = m?.texto ?? '';
-    const tam = lerJson('tickets-app-tam-dlg-msg');
-    if (tam?.w > 0 && tam?.h > 0) { f.texto.style.width = tam.w + 'px'; f.texto.style.height = tam.h + 'px'; }
-    dlgM.querySelector('.erro').textContent = '';
-    dlgM.showModal();
-  }
-  dlgM.querySelector('form').addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    if (!podeEditar()) return;
-    const f = ev.target;
-    try {
-      estado = editandoMsg
-        ? M.atualizarMensagem(estado, editandoMsg.id, { titulo: f.titulo.value, texto: f.texto.value })
-        : M.criarMensagem(estado, { titulo: f.titulo.value, texto: f.texto.value }).estado;
-      dlgM.close(); agendarSalvar(); renderMensagens();
-    } catch (e) { dlgM.querySelector('.erro').textContent = e.message; }
-  });
 
   // --- navegação e controles ---
   function trocarAba(aba) {
@@ -511,7 +544,7 @@ export function iniciarApp({ win, doc, storage }) {
   }
   $('#aba-tickets').addEventListener('click', () => trocarAba('tickets'));
   $('#aba-mensagens').addEventListener('click', () => trocarAba('mensagens'));
-  $('#btn-novo').addEventListener('click', () => (ui.aba === 'tickets' ? abrirDlgTicket() : abrirDlgMensagem()));
+  $('#btn-novo').addEventListener('click', () => (ui.aba === 'tickets' ? abrirDlgTicket() : novaMensagem()));
   // Busca só redesenha a lista (não descarta o que está sendo digitado no detalhe).
   $('#busca').addEventListener('input', (ev) => { ui.busca = ev.target.value; if (ui.aba === 'tickets') renderLista(); else renderMensagens(); });
   for (const b of doc.querySelectorAll('.subaba')) b.addEventListener('click', () => { ui.status = b.dataset.status; ui.soVencidos = false; renderLista(); });

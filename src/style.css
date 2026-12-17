@@ -26,7 +26,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
 .topo { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--painel); border-bottom: 1px solid var(--borda); }
-.marca { font-weight: 700; margin-right: 8px; }
 .abas { display: flex; gap: 4px; }
 .aba { border: 0; background: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; color: var(--suave); }
 .aba.ativa { background: var(--primaria-bg); color: var(--primaria); font-weight: 600; }
@@ -106,14 +105,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .lista-mensagens { list-style: none; margin: 0; padding: 0 4px 4px 0; flex: 1; display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; align-items: flex-start; overflow: auto; }
 .mensagem { flex: 1 1 340px; max-width: 100%; min-width: 220px; min-height: 120px; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; resize: both; overflow: hidden; }
 .mensagem.ajustado { flex: none; }
-.mensagem.ajustado .txt { max-height: none; flex: 1; min-height: 0; }
+.mensagem.ajustado .msg-texto { flex: 1; min-height: 0; }
 .lista-mensagens .vazio { flex: 1 1 100%; }
 .mensagem h3 { margin: 0; font-size: 15px; }
 .mensagem .txt { white-space: pre-wrap; color: var(--texto-msg); max-height: 180px; overflow: auto; font-size: 13px; }
 .mensagem .acoes { display: flex; gap: 6px; margin-top: auto; }
 
-#dlg-mensagem { width: auto; max-width: 96vw; }
-#dlg-mensagem textarea { width: min(480px, 84vw); min-width: 280px; max-width: 90vw; min-height: 120px; max-height: 75vh; resize: both; }
 dialog { background: var(--painel); color: var(--texto); border: 0; border-radius: 12px; padding: 0; box-shadow: 0 20px 50px rgba(0,0,0,.25); width: min(520px, 92vw); }
 dialog::backdrop { background: rgba(20,25,40,.35); }
 .form { display: flex; flex-direction: column; gap: 10px; padding: 20px; }
@@ -211,3 +208,11 @@ body[data-status-cor="fechado"] { background: color-mix(in srgb, var(--st-fechad
   .barra-detalhe .ico { transform: rotate(90deg); }
   .btn-recolher .ico { transform: rotate(90deg); }
 }
+
+/* Mensagens editáveis no próprio cartão */
+.msg-titulo, .msg-texto { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--texto); padding: 4px 6px; margin: -4px -6px 0; width: calc(100% + 12px); }
+.msg-titulo { font-size: 15px; font-weight: 700; }
+.msg-texto { font-size: 13px; line-height: 1.45; color: var(--texto-msg); resize: none; font-family: inherit; }
+.msg-titulo:hover, .msg-texto:hover { border-color: var(--borda); }
+.msg-titulo:focus, .msg-texto:focus { outline: none; border-color: var(--primaria); background: var(--campo); }
+.msg-titulo[readonly], .msg-texto[readonly] { border-color: transparent; background: transparent; cursor: default; }

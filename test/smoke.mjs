@@ -46,6 +46,22 @@ async function reabrir(p) {
   }
 }
 
+// Cartão de mensagem pelo título (o título é um campo editável, então hasText não serve).
+async function cartao(pg, titulo) {
+  const i = await pg.evaluate(t => [...document.querySelectorAll('#lista-mensagens .mensagem')].findIndex(li => li.querySelector('.msg-titulo').value === t), titulo);
+  assert.ok(i >= 0, 'cartão não encontrado: ' + titulo);
+  return pg.locator('#lista-mensagens .mensagem').nth(i);
+}
+// "+ Nova mensagem": cria cartão vazio no início com o título em foco.
+async function novaMensagem(pg, titulo, texto) {
+  await pg.click('#btn-novo');
+  assert.equal(await pg.evaluate(() => document.activeElement?.className), 'msg-titulo');
+  await pg.keyboard.type(titulo);
+  await pg.keyboard.press('Enter'); // vai para o texto
+  await pg.keyboard.insertText(texto);
+  await pg.locator('#busca').click(); // sai do cartão: salva
+}
+
 async function criarTicket(page, d) {
   await page.click('#btn-novo');
   const f = page.locator('#dlg-ticket');
@@ -109,12 +125,34 @@ if (shot) await page.screenshot({ path: shot + '-tickets.png' });
 
 // mensagens
 await page.click('#aba-mensagens');
-await page.click('#btn-novo');
-await page.locator('#dlg-mensagem [name=titulo]').fill('Retificação');
-await page.locator('#dlg-mensagem [name=texto]').fill('Olá! Para retificar, siga:\n1. ...');
-await page.locator('#dlg-mensagem button[type=submit]').click();
-await page.locator('#lista-mensagens .mensagem', { hasText: 'Retificação' }).locator('.btn-copiar').click();
+await novaMensagem(page, 'Retificação', 'Olá! Para retificar, siga:\n1. ...');
+await (await cartao(page, 'Retificação')).locator('.btn-copiar').click();
 assert.equal(await page.evaluate(() => window.__copiado), 'Olá! Para retificar, siga:\n1. ...');
+assert.equal(await page.locator('dialog#dlg-mensagem').count(), 0); // sem janela por cima
+assert.equal(await page.locator('#lista-mensagens .btn-editar').count(), 0);
+// cartão novo deixado vazio some
+await page.click('#btn-novo');
+assert.equal(await page.locator('#lista-mensagens .mensagem').count(), 2);
+await page.locator('#busca').click();
+assert.equal(await page.locator('#lista-mensagens .mensagem').count(), 1);
+// editar direto no cartão: texto e título salvam ao sair; Esc desfaz
+const c1 = await cartao(page, 'Retificação');
+await c1.locator('.msg-texto').fill('Texto novo');
+await c1.locator('.msg-titulo').click();
+await page.keyboard.press('End'); await page.keyboard.type(' X');
+await page.keyboard.press('Escape');
+assert.equal(await c1.locator('.msg-titulo').inputValue(), 'Retificação');
+await c1.locator('.msg-titulo').fill('');
+await page.locator('#busca').click();
+assert.equal(await c1.locator('.msg-titulo').inputValue(), 'Retificação'); // título vazio não vale
+await c1.locator('.btn-copiar').click();
+assert.equal(await page.evaluate(() => window.__copiado), 'Texto novo');
+await c1.locator('.msg-texto').fill('Olá! Para retificar, siga:\n1. ...');
+await page.locator('#busca').click();
+// topo sem o nome do app; aba renomeada
+assert.equal(await page.locator('.marca').count(), 0);
+assert.equal((await page.locator('#aba-mensagens').innerText()).trim(), 'Mensagens');
+assert.equal(await page.title(), 'Anotações de Tickets');
 if (shot) await page.screenshot({ path: shot + '-mensagens.png' });
 
 // recarregar mantém dados
@@ -124,6 +162,7 @@ await page.click('.subaba[data-status=""]');
 assert.equal(await page.locator('#lista-tickets .ticket-item').count(), 2);
 await page.click('#aba-mensagens');
 assert.equal(await page.locator('#lista-mensagens .mensagem').count(), 1);
+assert.equal(await (await cartao(page, 'Retificação')).locator('.msg-texto').inputValue(), 'Olá! Para retificar, siga:\n1. ...'); // edição persistiu
 
 // importar inválido não altera dados
 await page.click('#aba-tickets');
@@ -343,43 +382,33 @@ assert.doesNotMatch(await page.locator('#detalhe').innerText(), /\b(null|undefin
   await ctx6.close();
 }
 
-// --- mensagens: cartões e caixa de edição ajustáveis, tamanho lembrado ---
+// --- mensagens: cartões ajustáveis, tamanho lembrado ---
 {
   const ctx5 = await browser.newContext({ viewport: { width: 1300, height: 850 } });
   await (await ctx5.newPage()).goto('file://' + path.resolve('test/guarda.html'));
   const p6 = await nova(ctx5);
   await p6.click('#aba-mensagens');
-  for (const t of ['A', 'B']) {
-    await p6.click('#btn-novo');
-    await p6.locator('#dlg-mensagem [name=titulo]').fill('Msg ' + t);
-    await p6.locator('#dlg-mensagem [name=texto]').fill('linha\n'.repeat(20));
-    await p6.locator('#dlg-mensagem button[type=submit]').click();
-  }
+  for (const t of ['B', 'A']) await novaMensagem(p6, 'Msg ' + t, 'linha\n'.repeat(20));
   const arrastar = async (loc, dx, dy) => {
     const c = await loc.boundingBox();
     await p6.mouse.move(c.x + c.width - 3, c.y + c.height - 3);
     await p6.mouse.down(); await p6.mouse.move(c.x + c.width - 3 + dx, c.y + c.height - 3 + dy, { steps: 6 }); await p6.mouse.up();
     return loc.boundingBox();
   };
-  const cardA = p6.locator('.mensagem', { hasText: 'Msg A' });
-  const antesB = await p6.locator('.mensagem', { hasText: 'Msg B' }).boundingBox();
+  const cardA = await cartao(p6, 'Msg A');
+  const antesB = await (await cartao(p6, 'Msg B')).boundingBox();
   const novoA = await arrastar(cardA, -150, 200);
   assert.ok(novoA.height > 300, 'cartão mais alto: ' + novoA.height);
-  // caixa de texto da janela de edição
-  await cardA.locator('.btn-editar').click();
-  const novoTa = await arrastar(p6.locator('#dlg-mensagem textarea'), 150, 120);
-  await p6.locator('#dlg-mensagem .btn-cancelar').click();
+  // o texto acompanha o cartão esticado
+  const txt = await cardA.locator('.msg-texto').boundingBox();
+  assert.ok(txt.height > novoA.height - 120, 'texto ocupa o cartão: ' + txt.height);
   const p7 = await reabrir(p6);
   await p7.click('#aba-mensagens');
-  const cA = await p7.locator('.mensagem', { hasText: 'Msg A' }).boundingBox();
+  const cA = await (await cartao(p7, 'Msg A')).boundingBox();
   assert.ok(Math.abs(cA.width - novoA.width) < 3 && Math.abs(cA.height - novoA.height) < 3, 'tamanho do cartão lembrado ' + JSON.stringify([cA, novoA]));
-  assert.ok(Math.abs((await p7.locator('.mensagem', { hasText: 'Msg B' }).boundingBox()).height - antesB.height) < 3, 'outro cartão não muda');
-  await p7.locator('.mensagem', { hasText: 'Msg A' }).locator('.btn-editar').click();
-  const ta = await p7.locator('#dlg-mensagem textarea').boundingBox();
-  assert.ok(Math.abs(ta.width - novoTa.width) < 3 && Math.abs(ta.height - novoTa.height) < 3, 'tamanho da caixa de edição lembrado');
-  await p7.locator('#dlg-mensagem .btn-cancelar').click();
-  // duplo clique no título volta ao padrão
-  await p7.locator('.mensagem', { hasText: 'Msg A' }).locator('h3').dblclick();
+  assert.ok(Math.abs((await (await cartao(p7, 'Msg B')).boundingBox()).height - antesB.height) < 3, 'outro cartão não muda');
+  // duplo clique na borda do cartão volta ao padrão
+  await (await cartao(p7, 'Msg A')).dblclick({ position: { x: 4, y: 4 } });
   assert.equal(await p7.locator('.mensagem.ajustado').count(), 0);
   await ctx5.close();
 }

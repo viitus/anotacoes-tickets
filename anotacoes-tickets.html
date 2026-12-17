@@ -41,7 +41,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
 .topo { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--painel); border-bottom: 1px solid var(--borda); }
-.marca { font-weight: 700; margin-right: 8px; }
 .abas { display: flex; gap: 4px; }
 .aba { border: 0; background: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; color: var(--suave); }
 .aba.ativa { background: var(--primaria-bg); color: var(--primaria); font-weight: 600; }
@@ -121,14 +120,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .lista-mensagens { list-style: none; margin: 0; padding: 0 4px 4px 0; flex: 1; display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; align-items: flex-start; overflow: auto; }
 .mensagem { flex: 1 1 340px; max-width: 100%; min-width: 220px; min-height: 120px; background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; resize: both; overflow: hidden; }
 .mensagem.ajustado { flex: none; }
-.mensagem.ajustado .txt { max-height: none; flex: 1; min-height: 0; }
+.mensagem.ajustado .msg-texto { flex: 1; min-height: 0; }
 .lista-mensagens .vazio { flex: 1 1 100%; }
 .mensagem h3 { margin: 0; font-size: 15px; }
 .mensagem .txt { white-space: pre-wrap; color: var(--texto-msg); max-height: 180px; overflow: auto; font-size: 13px; }
 .mensagem .acoes { display: flex; gap: 6px; margin-top: auto; }
 
-#dlg-mensagem { width: auto; max-width: 96vw; }
-#dlg-mensagem textarea { width: min(480px, 84vw); min-width: 280px; max-width: 90vw; min-height: 120px; max-height: 75vh; resize: both; }
 dialog { background: var(--painel); color: var(--texto); border: 0; border-radius: 12px; padding: 0; box-shadow: 0 20px 50px rgba(0,0,0,.25); width: min(520px, 92vw); }
 dialog::backdrop { background: rgba(20,25,40,.35); }
 .form { display: flex; flex-direction: column; gap: 10px; padding: 20px; }
@@ -226,14 +223,21 @@ body[data-status-cor="fechado"] { background: color-mix(in srgb, var(--st-fechad
   .barra-detalhe .ico { transform: rotate(90deg); }
   .btn-recolher .ico { transform: rotate(90deg); }
 }
+
+/* Mensagens editáveis no próprio cartão */
+.msg-titulo, .msg-texto { width: 100%; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--texto); padding: 4px 6px; margin: -4px -6px 0; width: calc(100% + 12px); }
+.msg-titulo { font-size: 15px; font-weight: 700; }
+.msg-texto { font-size: 13px; line-height: 1.45; color: var(--texto-msg); resize: none; font-family: inherit; }
+.msg-titulo:hover, .msg-texto:hover { border-color: var(--borda); }
+.msg-titulo:focus, .msg-texto:focus { outline: none; border-color: var(--primaria); background: var(--campo); }
+.msg-titulo[readonly], .msg-texto[readonly] { border-color: transparent; background: transparent; cursor: default; }
 </style>
 </head>
 <body>
 <header class="topo">
-  <div class="marca">Anotações de Tickets</div>
   <nav class="abas">
     <button id="aba-tickets" class="aba ativa">Tickets</button>
-    <button id="aba-mensagens" class="aba">Mensagens padrão</button>
+    <button id="aba-mensagens" class="aba">Mensagens</button>
   </nav>
   <input id="busca" type="search" placeholder="Buscar nº, cliente, título, andamento…" autocomplete="off">
   <button id="btn-vencidos" class="btn btn-vencidos" hidden title="Mostrar só os lembretes vencidos"></button>
@@ -298,18 +302,6 @@ body[data-status-cor="fechado"] { background: color-mix(in srgb, var(--st-fechad
   </form>
 </dialog>
 
-<dialog id="dlg-mensagem">
-  <form method="dialog" class="form">
-    <h2>Mensagem padrão</h2>
-    <label>Título <input name="titulo" required></label>
-    <label>Texto <textarea name="texto" rows="10"></textarea></label>
-    <p class="erro"></p>
-    <div class="acoes">
-      <button type="button" class="btn btn-cancelar">Cancelar</button>
-      <button type="submit" class="btn primario">Salvar</button>
-    </div>
-  </form>
-</dialog>
 
 <div id="toast" class="toast" role="status"></div>
 <script>
@@ -1149,19 +1141,75 @@ function iniciarApp({ win, doc, storage }) {
     const lista = estado.mensagens.filter(m => termos.every(x => M.normalizar(m.titulo + ' ' + m.texto).includes(x)));
     const ul = $('#lista-mensagens');
     const tams = tamanhosMsg();
-    ul.replaceChildren(...lista.map(m => h('li', { class: 'mensagem' + (tams[m.id] ? ' ajustado' : ''), 'data-id': m.id,
-      style: tams[m.id] ? `width:${tams[m.id].w}px;height:${tams[m.id].h}px` : null,
-      title: 'Arraste o canto inferior direito para ajustar o tamanho' },
-      h('h3', {}, m.titulo),
-      h('div', { class: 'txt' }, m.texto),
+    ul.replaceChildren(...lista.map(m => cartaoMensagem(m, tams[m.id])));
+    if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.mensagens.length ? 'Nenhuma mensagem encontrada.' : 'Nenhuma mensagem ainda. Clique em "+ Nova mensagem".'));
+  }
+
+  // Cartão de mensagem editável no próprio lugar: clique e digite; salva ao sair do campo, Esc desfaz.
+  const msgAtual = (id) => estado.mensagens.find(x => x.id === id);
+  function cartaoMensagem(m, tam) {
+    const ro = somenteLeitura;
+    const titulo = h('input', { class: 'msg-titulo', name: 'titulo', value: m.titulo, readOnly: ro, placeholder: 'Título da mensagem', title: 'Clique para editar o título' });
+    const texto = h('textarea', { class: 'msg-texto', name: 'texto', value: m.texto, readOnly: ro, placeholder: 'Texto da mensagem…', title: 'Clique para editar o texto' });
+    const ajustarAltura = () => {
+      if (li.classList.contains('ajustado')) { texto.style.height = ''; return; }
+      texto.style.height = 'auto';
+      texto.style.height = Math.min(220, Math.max(44, texto.scrollHeight + 2)) + 'px';
+    };
+    for (const campo of [titulo, texto]) {
+      let original = '';
+      campo.addEventListener('focus', () => { original = campo.value; });
+      campo.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') { campo.value = original; ajustarAltura(); campo.blur(); }
+        if (ev.key === 'Enter' && campo === titulo) { ev.preventDefault(); texto.focus(); }
+      });
+      campo.addEventListener('blur', () => {
+        const atual = msgAtual(m.id);
+        if (!atual || ro) return;
+        const nome = campo.name;
+        if (campo.value === atual[nome]) return;
+        if (nome === 'titulo' && !campo.value.trim()) {
+          if (ui.msgNova === m.id) return; // cartão novo: decide ao sair do cartão
+          campo.value = atual.titulo; toast('O título não pode ficar vazio.'); return;
+        }
+        if (!podeEditar()) { campo.value = atual[nome]; return; }
+        estado = M.atualizarMensagem(estado, m.id, { [nome]: campo.value });
+        agendarSalvar();
+      });
+    }
+    texto.addEventListener('input', ajustarAltura);
+    const li = h('li', { class: 'mensagem' + (tam ? ' ajustado' : ''), 'data-id': m.id,
+      style: tam ? `width:${tam.w}px;height:${tam.h}px` : null,
+      onfocusout: (ev) => {
+        // Cartão novo deixado sem nada escrito: some.
+        if (ui.msgNova !== m.id || li.contains(ev.relatedTarget)) return;
+        ui.msgNova = null;
+        if (!titulo.value.trim() && !texto.value.trim()) { estado = M.removerMensagem(estado, m.id); agendarSalvar(); renderMensagens(); }
+        else if (!titulo.value.trim()) { estado = M.atualizarMensagem(estado, m.id, { titulo: 'Sem título', texto: texto.value }); agendarSalvar(); titulo.value = 'Sem título'; }
+      } },
+      titulo, texto,
       h('div', { class: 'acoes' },
         h('button', { class: 'btn primario btn-copiar', onclick: async (ev) => {
-          await copiar(m.texto);
-          const b = ev.currentTarget ?? ev.target; b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = 'Copiar'; }, 1200);
+          const b = ev.currentTarget ?? ev.target;
+          await copiar(texto.value);
+          b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = 'Copiar'; }, 1200);
         } }, 'Copiar'),
-        h('button', { class: 'btn btn-editar', onclick: () => abrirDlgMensagem(m) }, 'Editar'),
-        h('button', { class: 'btn perigo btn-excluir', onclick: () => { if (win.confirm(`Excluir a mensagem "${m.titulo}"?`)) aplicar(e => M.removerMensagem(e, m.id)); } }, 'Excluir')))));
-    if (!lista.length) ul.append(h('li', { class: 'vazio' }, estado.mensagens.length ? 'Nenhuma mensagem encontrada.' : 'Nenhuma mensagem ainda. Clique em "+ Nova mensagem".'));
+        h('button', { class: 'btn perigo btn-excluir', onclick: () => {
+          const atual = msgAtual(m.id);
+          if (atual && win.confirm(`Excluir a mensagem "${atual.titulo}"?`)) aplicar(e => M.removerMensagem(e, m.id));
+        } }, 'Excluir')));
+    win.requestAnimationFrame(ajustarAltura);
+    return li;
+  }
+  function novaMensagem() {
+    if (!podeEditar()) return;
+    ui.busca = ''; $('#busca').value = '';
+    const { estado: e, mensagem } = M.criarMensagem(estado, { titulo: 'Nova mensagem', texto: '' });
+    estado = { ...e, mensagens: [mensagem, ...e.mensagens.filter(x => x.id !== mensagem.id)] }; // no início da lista
+    ui.msgNova = mensagem.id;
+    agendarSalvar(); renderMensagens();
+    const t = doc.querySelector(`#lista-mensagens .mensagem[data-id="${mensagem.id}"] .msg-titulo`);
+    t.value = ''; t.focus();
   }
 
   // Tamanhos das mensagens (preferência de tela, fica só neste navegador; não vai para o arquivo de dados).
@@ -1185,20 +1233,19 @@ function iniciarApp({ win, doc, storage }) {
     t[el.dataset.id] = { w: el.offsetWidth, h: el.offsetHeight };
     gravarJson('tickets-app-tam-msg', t);
   });
-  aoRedimensionar('#dlg-mensagem textarea', (el) => gravarJson('tickets-app-tam-dlg-msg', { w: el.offsetWidth, h: el.offsetHeight }));
   // Duplo clique no título do cartão volta ao tamanho padrão.
   doc.addEventListener('dblclick', (ev) => {
     const card = ev.target.closest?.('#lista-mensagens .mensagem.ajustado');
-    if (!card || !ev.target.closest('h3')) return;
+    if (!card || ev.target !== card) return; // duplo clique na borda/fundo do cartão
     const t = tamanhosMsg(); delete t[card.dataset.id]; gravarJson('tickets-app-tam-msg', t);
     renderMensagens();
   });
 
   // --- diálogos ---
-  const dlgT = $('#dlg-ticket'), dlgM = $('#dlg-mensagem');
+  const dlgT = $('#dlg-ticket');
   dlgT.querySelector('[name=modulo]').append(...opcoes(M.MODULOS));
   dlgT.querySelector('[name=urgencia]').append(...opcoes(M.URGENCIAS, 'Média'));
-  for (const d of [dlgT, dlgM]) d.querySelector('.btn-cancelar').addEventListener('click', () => d.close());
+  for (const d of [dlgT]) d.querySelector('.btn-cancelar').addEventListener('click', () => d.close());
 
   function abrirDlgTicket() {
     const f = dlgT.querySelector('form');
@@ -1222,28 +1269,6 @@ function iniciarApp({ win, doc, storage }) {
     } catch (e) { dlgT.querySelector('.erro').textContent = e.message; }
   });
 
-  let editandoMsg = null;
-  function abrirDlgMensagem(m = null) {
-    editandoMsg = m;
-    const f = dlgM.querySelector('form');
-    f.titulo.value = m?.titulo ?? '';
-    f.texto.value = m?.texto ?? '';
-    const tam = lerJson('tickets-app-tam-dlg-msg');
-    if (tam?.w > 0 && tam?.h > 0) { f.texto.style.width = tam.w + 'px'; f.texto.style.height = tam.h + 'px'; }
-    dlgM.querySelector('.erro').textContent = '';
-    dlgM.showModal();
-  }
-  dlgM.querySelector('form').addEventListener('submit', (ev) => {
-    ev.preventDefault();
-    if (!podeEditar()) return;
-    const f = ev.target;
-    try {
-      estado = editandoMsg
-        ? M.atualizarMensagem(estado, editandoMsg.id, { titulo: f.titulo.value, texto: f.texto.value })
-        : M.criarMensagem(estado, { titulo: f.titulo.value, texto: f.texto.value }).estado;
-      dlgM.close(); agendarSalvar(); renderMensagens();
-    } catch (e) { dlgM.querySelector('.erro').textContent = e.message; }
-  });
 
   // --- navegação e controles ---
   function trocarAba(aba) {
@@ -1258,7 +1283,7 @@ function iniciarApp({ win, doc, storage }) {
   }
   $('#aba-tickets').addEventListener('click', () => trocarAba('tickets'));
   $('#aba-mensagens').addEventListener('click', () => trocarAba('mensagens'));
-  $('#btn-novo').addEventListener('click', () => (ui.aba === 'tickets' ? abrirDlgTicket() : abrirDlgMensagem()));
+  $('#btn-novo').addEventListener('click', () => (ui.aba === 'tickets' ? abrirDlgTicket() : novaMensagem()));
   // Busca só redesenha a lista (não descarta o que está sendo digitado no detalhe).
   $('#busca').addEventListener('input', (ev) => { ui.busca = ev.target.value; if (ui.aba === 'tickets') renderLista(); else renderMensagens(); });
   for (const b of doc.querySelectorAll('.subaba')) b.addEventListener('click', () => { ui.status = b.dataset.status; ui.soVencidos = false; renderLista(); });

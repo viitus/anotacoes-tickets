@@ -16,10 +16,9 @@
 </head>
 <body>
 <header class="topo">
-  <div class="marca">Anotações de Tickets</div>
   <nav class="abas">
     <button id="aba-tickets" class="aba ativa">Tickets</button>
-    <button id="aba-mensagens" class="aba">Mensagens padrão</button>
+    <button id="aba-mensagens" class="aba">Mensagens</button>
   </nav>
   <input id="busca" type="search" placeholder="Buscar nº, cliente, título, andamento…" autocomplete="off">
   <button id="btn-vencidos" class="btn btn-vencidos" hidden title="Mostrar só os lembretes vencidos"></button>
@@ -84,18 +83,6 @@
   </form>
 </dialog>
 
-<dialog id="dlg-mensagem">
-  <form method="dialog" class="form">
-    <h2>Mensagem padrão</h2>
-    <label>Título <input name="titulo" required></label>
-    <label>Texto <textarea name="texto" rows="10"></textarea></label>
-    <p class="erro"></p>
-    <div class="acoes">
-      <button type="button" class="btn btn-cancelar">Cancelar</button>
-      <button type="submit" class="btn primario">Salvar</button>
-    </div>
-  </form>
-</dialog>
 
 <div id="toast" class="toast" role="status"></div>
 <script type="module" src="main.js"></script>

@@ -33,7 +33,8 @@ Dica: salve o HTML nos favoritos do navegador para abrir rápido.
 - Com a janela mais alta que larga (ex.: navegador dividido na vertical), a lista fica em cima e as anotações embaixo.
 - O botão › no canto do painel de detalhes minimiza o painel para uma barra fina (a lista ocupa o espaço). Clique na barra ou em qualquer ticket para reabrir. O app lembra se estava minimizado.
 - Arraste a barra entre a lista e as anotações para ajustar o tamanho; duplo clique volta ao padrão. Também dá para usar as setas com a barra selecionada.
-- Na aba Mensagens padrão, cada cartão estica pelo canto inferior direito (altura e largura) e guarda seu tamanho; duplo clique no título do cartão volta ao padrão. A caixa de texto da janela de editar mensagem também estica e lembra o tamanho.
+- Na aba Mensagens, clique no título ou no texto de um cartão e digite: salva ao clicar fora, e Esc desfaz. "+ Nova mensagem" cria um cartão vazio no início (se ficar vazio, some).
+- Cada cartão estica pelo canto inferior direito (altura e largura) e guarda seu tamanho; duplo clique na borda do cartão volta ao padrão.
 - A caixa de novo andamento e a de edição podem ser esticadas pelo canto inferior direito; a altura da caixa de novo andamento fica lembrada.
 
 ## Seus dados
