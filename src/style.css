@@ -82,7 +82,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .detalhe h2 { margin: 0; font-size: 18px; display: flex; gap: 10px; align-items: center; }
 .cab-detalhe { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
 .grade { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-bottom: 14px; }
-.grade label, .form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--suave); }
+.grade label, .form label, .grade .campo-status { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--suave); }
+.campo-status .status-botoes { margin: 0; font-size: 14px; color: var(--texto); row-gap: 6px; }
+.campo-status .btn-status { padding: 5px 12px; }
+.campo-status .area-lembrete { margin-left: 4px; }
+.campo-status .area-lembrete.aberta { flex-basis: 100%; margin-left: 0; }
 .grade .largo { grid-column: span 2; }
 .grade input, .grade select, .form input, .form select, .form textarea { padding: 6px 8px; border: 1px solid var(--borda); border-radius: 6px; font-size: 14px; color: var(--texto); background: var(--campo); }
 .status-botoes { display: flex; gap: 6px; margin-bottom: 16px; }
@@ -179,7 +183,7 @@ body.redimensionando { user-select: none; }
 
 /* Cor de cada status: aba ativa preenchida e fundo da página levemente tingido */
 .subaba[data-status="Aberto"] { --st: var(--st-aberto); }
-.subaba[data-status="Retorno ao cliente"] { --st: var(--st-retorno); }
+.subaba[data-status="Retorno"] { --st: var(--st-retorno); }
 .subaba[data-status="Fechado"] { --st: var(--st-fechado); }
 .subaba[data-status]:not([data-status=""]).ativa { background: var(--st); color: #fff; border-bottom-color: var(--st); }
 .subaba[data-status]:not([data-status=""]).ativa .qtd { background: rgba(255,255,255,.25); }
@@ -216,3 +220,9 @@ body[data-status-cor="fechado"] { background: color-mix(in srgb, var(--st-fechad
 .msg-titulo:hover, .msg-texto:hover { border-color: var(--borda); }
 .msg-titulo:focus, .msg-texto:focus { outline: none; border-color: var(--primaria); background: var(--campo); }
 .msg-titulo[readonly], .msg-texto[readonly] { border-color: transparent; background: transparent; cursor: default; }
+
+/* Linha "Aberto em" + Status: alinhada às colunas; com painel estreito a data encolhe para caber o status */
+.detalhe { container-type: inline-size; }
+.linha-status { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; align-items: start; }
+@container (max-width: 720px) { .linha-status { grid-template-columns: 160px 1fr; } }
+@container (max-width: 400px) { .linha-status { grid-template-columns: 1fr; } }

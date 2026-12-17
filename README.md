@@ -27,7 +27,7 @@ Dica: salve o HTML nos favoritos do navegador para abrir rápido.
 
 ## Cores
 - Urgência: Baixa verde, Média amarela, Alta vermelha, Urgente preta (backups antigos com "Crítica" viram "Urgente").
-- Status: Abertos azul, Retorno ao cliente roxo, Fechados cinza. A aba ativa fica preenchida com a cor e o fundo da página ganha um tom dela.
+- Status: Abertos azul, Retorno roxo, Fechados cinza. A aba ativa fica preenchida com a cor e o fundo da página ganha um tom dela.
 
 ## Tela e tamanhos
 - Com a janela mais alta que larga (ex.: navegador dividido na vertical), a lista fica em cima e as anotações embaixo.

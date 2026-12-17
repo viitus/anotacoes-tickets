@@ -216,9 +216,9 @@ export function iniciarApp({ win, doc, storage }) {
     const d = new Date(iso);
     if (isNaN(d)) return '';
     const ano = d.getFullYear() !== new Date().getFullYear() ? '/' + d.getFullYear() : '';
-    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}${ano} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}${ano}`;
   }
-  const chaveStatus = (st) => ({ 'Aberto': 'aberto', 'Retorno ao cliente': 'retorno', 'Fechado': 'fechado' })[st] || 'todos';
+  const chaveStatus = (st) => ({ 'Aberto': 'aberto', 'Retorno': 'retorno', 'Fechado': 'fechado' })[st] || 'todos';
   // Cor do status da aba ativa: tinge o fundo para ver de longe em qual aba está.
   function corDaAba() {
     doc.body.dataset.statusCor = ui.aba === 'tickets' && !ui.soVencidos ? chaveStatus(ui.status) : 'todos';
@@ -267,7 +267,14 @@ export function iniciarApp({ win, doc, storage }) {
     const campo = (rotulo, nome, el, cls) => h('label', { class: cls }, rotulo, el);
     const alterar = (nome) => (ev) => {
       let v = ev.target.value;
-      if (nome === 'abertoEm') { if (!v) return; v = new Date(v).toISOString(); }
+      if (nome === 'abertoEm') {
+        // Campo só com data: troca o dia e mantém a hora original (usada na ordem do histórico).
+        if (!v) return;
+        const [a, mes, dia] = v.split('-').map(Number);
+        const d = new Date(estado.tickets.find(x => x.id === t.id).abertoEm);
+        d.setFullYear(a, mes - 1, dia);
+        v = d.toISOString();
+      }
       if (!aplicar(e => M.atualizarTicket(e, t.id, { [nome]: v }), { detalhe: false })) renderDetalhe();
       else if (nome === 'urgencia' || nome === 'numero') renderCabecalho();
     };
@@ -309,11 +316,14 @@ export function iniciarApp({ win, doc, storage }) {
         campo('Título', 'titulo', inp('titulo'), 'largo'),
         campo('Módulo', 'modulo', h('select', { name: 'modulo', onchange: alterar('modulo') }, opcoes(M.MODULOS, t.modulo))),
         campo('Urgência', 'urgencia', h('select', { name: 'urgencia', onchange: alterar('urgencia') }, opcoes(M.URGENCIAS, t.urgencia))),
-        campo('Aberto em', 'abertoEm', h('input', { name: 'abertoEm', type: 'datetime-local', value: paraLocalInput(t.abertoEm), onchange: alterar('abertoEm') }))),
-      h('div', { class: 'status-botoes' },
-        M.STATUS.map(s => h('button', { class: `btn btn-status st-${chaveStatus(s)}` + (t.status === s ? ' ativo' : ''), 'data-status': s,
-          onclick: () => aplicar(e => M.mudarStatus(e, t.id, s)) }, s)),
-        areaLembrete(t)),
+        h('div', { class: 'linha-status largo' },
+        campo('Aberto em', 'abertoEm', h('input', { name: 'abertoEm', type: 'date', value: paraLocalInput(t.abertoEm).slice(0, 10), onchange: alterar('abertoEm') })),
+        // div (não label): um label repassaria cliques ao primeiro botão
+        h('div', { class: 'campo-status' }, 'Status',
+          h('div', { class: 'status-botoes' },
+            M.STATUS.map(s => h('button', { class: `btn btn-status st-${chaveStatus(s)}` + (t.status === s ? ' ativo' : ''), 'data-status': s,
+              onclick: () => aplicar(e => M.mudarStatus(e, t.id, s)) }, s)),
+            areaLembrete(t))))),
       h('div', { class: 'novo-and' }, ta,
         h('div', { class: 'linha' },
           h('span', { class: 'dica' }, 'Ctrl+Enter para adicionar'),

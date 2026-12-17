@@ -216,7 +216,7 @@ assert.equal(await fundo(), claro);
 await page.click('.subaba[data-status=""]');
 const item = (n) => page.locator('#lista-tickets .ticket-item', { hasText: n });
 await item('48190').click();
-await page.click('#detalhe .btn-status[data-status="Retorno ao cliente"]');
+await page.click('#detalhe .btn-status[data-status="Retorno"]');
 // lembrete discreto: só um link; o campo aparece ao clicar
 assert.equal(await page.locator('#detalhe [name=lembrete]').count(), 0);
 await page.click('#detalhe .link-lembrete');
@@ -249,7 +249,7 @@ assert.equal(await item('48190').locator('.etq-lembrete').count(), 0);
 assert.equal(await page.locator('#detalhe .link-lembrete').count(), 0); // fechado: sem link de lembrete
 
 // --- cor do status da aba ativa ---
-for (const [st, cor] of [['Aberto', 'aberto'], ['Retorno ao cliente', 'retorno'], ['Fechado', 'fechado'], ['', 'todos']]) {
+for (const [st, cor] of [['Aberto', 'aberto'], ['Retorno', 'retorno'], ['Fechado', 'fechado'], ['', 'todos']]) {
   await page.click(`.subaba[data-status="${st}"]`);
   assert.equal(await page.evaluate(() => document.body.dataset.statusCor), cor);
 }
@@ -261,7 +261,22 @@ assert.equal(await page.locator('#btn-tema svg.ico-sol').count(), 1);
 // lista: cliente em destaque, título e linha discreta com nº
 assert.equal(await item('48213').locator('.cli').innerText(), 'Cartório João');
 assert.equal(await item('48213').locator('.tit').innerText(), 'Erro ao emitir nota');
-assert.match(await item('48213').locator('.meta').innerText(), /^#48213 · Notas · \d{2}\/\d{2} \d{2}:\d{2}$/);
+assert.match(await item('48213').locator('.meta').innerText(), /^#48213 · Notas · \d{2}\/\d{2}$/); // só data, sem hora
+// "Aberto em" só com data; trocar o dia mantém a hora original
+await item('48213').click();
+assert.equal(await page.locator('#detalhe [name=abertoEm]').getAttribute('type'), 'date');
+const horaAntes = await page.evaluate(() => JSON.parse(localStorage.getItem('tickets-app')).tickets.find(t => t.numero === '48213').abertoEm);
+await page.locator('#detalhe [name=abertoEm]').fill('2026-03-05');
+await page.locator('#detalhe [name=abertoEm]').blur();
+await page.waitForTimeout(400);
+const horaDepois = await page.evaluate(() => JSON.parse(localStorage.getItem('tickets-app')).tickets.find(t => t.numero === '48213').abertoEm);
+const dl = new Date(horaDepois), da = new Date(horaAntes);
+assert.deepEqual([dl.getFullYear(), dl.getMonth(), dl.getDate()], [2026, 2, 5]);
+assert.deepEqual([dl.getHours(), dl.getMinutes()], [da.getHours(), da.getMinutes()]);
+// botões de status ao lado de "Aberto em", na mesma linha
+const bAberto = await page.locator('#detalhe [name=abertoEm]').boundingBox(), bStatus = await page.locator('#detalhe .campo-status').boundingBox();
+assert.ok(Math.abs(bAberto.y - bStatus.y) < 25 && bStatus.x > bAberto.x + bAberto.width, 'status ao lado de Aberto em');
+await item('48190').click();
 assert.doesNotMatch(await page.locator('body').innerText(), /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u); // nenhum emoji na tela
 
 // --- copiar resumo ---

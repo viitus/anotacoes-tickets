@@ -2,7 +2,7 @@
 
 export const MODULOS = ['Notas', 'Protesto', 'RTDPJ'];
 export const URGENCIAS = ['Baixa', 'Média', 'Alta', 'Urgente'];
-export const STATUS = ['Aberto', 'Retorno ao cliente', 'Fechado'];
+export const STATUS = ['Aberto', 'Retorno', 'Fechado'];
 
 export function estadoVazio() {
   return { versao: 1, tickets: [], mensagens: [] };
@@ -226,7 +226,7 @@ export function validarEstado(obj) {
       titulo: typeof t.titulo === 'string' ? t.titulo : '',
       modulo: MODULOS.includes(t.modulo) ? t.modulo : MODULOS[0],
       urgencia: t.urgencia === 'Crítica' ? 'Urgente' : URGENCIAS.includes(t.urgencia) ? t.urgencia : 'Média',
-      status: STATUS.includes(t.status) ? t.status : 'Aberto',
+      status: t.status === 'Retorno ao cliente' ? 'Retorno' : STATUS.includes(t.status) ? t.status : 'Aberto',
       abertoEm,
       andamentos: ands.map(a => ({ ...a, id: typeof a.id === 'string' ? a.id : novoId(), em: ehData(a.em) ? a.em : abertoEm })),
     };
