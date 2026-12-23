@@ -26,7 +26,7 @@ export function criarAvisador({ win, doc, tituloBase, aoClicar = () => {} }) {
               body: [t.cliente, t.titulo].filter(Boolean).join(' — '),
               tag: t.id,
             });
-            n.onclick = () => { try { win.focus(); } catch { /* ignora */ } aoClicar(t.id); n.close?.(); };
+            n.onclick = () => { try { win.desktop?.focar?.(); win.focus(); } catch { /* ignora */ } aoClicar(t.id); n.close?.(); };
           } catch { /* notificação recusada pelo navegador: título já avisa */ }
         }
       }

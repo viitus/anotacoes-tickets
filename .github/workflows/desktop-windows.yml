@@ -1,0 +1,46 @@
+# Gera o app desktop para Windows (.exe portátil) e publica na página de Releases.
+# Dispara ao enviar uma tag "v*" (ex.: v1.0.0) ou manualmente pela aba Actions.
+name: App desktop (Windows)
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Testes
+        run: node --test test/*.test.js
+      - name: Instalar dependências do app desktop
+        working-directory: desktop
+        run: npm ci
+      - name: Gerar .exe portátil
+        working-directory: desktop
+        run: npm run dist:win
+      - name: Guardar o .exe nesta execução
+        uses: actions/upload-artifact@v4
+        with:
+          name: anotacoes-tickets-windows
+          path: desktop/release/*.exe
+      - name: Publicar na página de Releases
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: desktop/release/*.exe
+          body: |
+            **Anotações de Tickets para Windows** — baixe o `.exe` abaixo e abra; não precisa instalar.
+
+            - Na primeira vez, o Windows pode mostrar "O Windows protegeu o computador" (o app não tem assinatura digital paga). Clique em **Mais informações → Executar assim mesmo**.
+            - Para continuar com os dados que você já tem, use **Dados → Abrir arquivo de dados…** e escolha o seu `tickets.json`.
+            - Não deixe o app e a página do navegador abertos ao mesmo tempo no mesmo arquivo.

@@ -152,3 +152,16 @@ test('I3: salvarLocal é síncrono e falha local não impede gravar arquivo', as
   await s.salvar(estado(5)); // salvar completo também grava arquivo mesmo com local falhando
   assert.equal(JSON.parse(h.conteudo).tickets[0].numero, '5');
 });
+
+test('fsApi: usa os seletores de arquivo fornecidos (app desktop) em vez dos do navegador', async () => {
+  const h = fakeHandle(JSON.stringify(estado(5)));
+  const fsApi = { showSaveFilePicker: async () => h, showOpenFilePicker: async () => [h] };
+  const win = { localStorage: fakeLocal() }; // sem API no "navegador"
+  const s = criarStorage({ win, fsApi, idb: fakeIdb() });
+  assert.equal(s.modo, 'arquivo');
+  await s.carregar();
+  assert.equal(s.situacao, 'sem-arquivo');
+  const e = await s.abrirArquivo();
+  assert.equal(e.tickets[0].numero, '5');
+  assert.equal(s.situacao, 'arquivo');
+});

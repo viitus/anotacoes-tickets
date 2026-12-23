@@ -35,8 +35,9 @@ function parse(texto) {
 
 const maisRecente = (a, b) => (!a ? b : !b ? a : (a.salvoEm || '') >= (b.salvoEm || '') ? a : b);
 
-export function criarStorage({ win, idb = criarIdbHandles(win) }) {
-  const temApi = typeof win.showSaveFilePicker === 'function';
+// fsApi: seletores de arquivo (padrão: os do navegador; o app desktop fornece os seus, que gravam direto no disco).
+export function criarStorage({ win, fsApi = win, idb = criarIdbHandles(win) }) {
+  const temApi = typeof fsApi.showSaveFilePicker === 'function';
   let handle = null;
   let permitido = false;
 
@@ -99,7 +100,7 @@ export function criarStorage({ win, idb = criarIdbHandles(win) }) {
     },
 
     async criarArquivo(estadoAtual) {
-      const h = await win.showSaveFilePicker({
+      const h = await fsApi.showSaveFilePicker({
         suggestedName: 'tickets.json',
         types: [{ description: 'Dados de tickets', accept: { 'application/json': ['.json'] } }],
       });
@@ -110,7 +111,7 @@ export function criarStorage({ win, idb = criarIdbHandles(win) }) {
     },
 
     async abrirArquivo() {
-      const [h] = await win.showOpenFilePicker({
+      const [h] = await fsApi.showOpenFilePicker({
         types: [{ description: 'Dados de tickets', accept: { 'application/json': ['.json'] } }],
       });
       // Só troca o arquivo ativo depois de lê-lo com sucesso.

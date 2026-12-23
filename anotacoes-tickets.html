@@ -594,8 +594,9 @@ function parse(texto) {
 
 const maisRecente = (a, b) => (!a ? b : !b ? a : (a.salvoEm || '') >= (b.salvoEm || '') ? a : b);
 
-function criarStorage({ win, idb = criarIdbHandles(win) }) {
-  const temApi = typeof win.showSaveFilePicker === 'function';
+// fsApi: seletores de arquivo (padrão: os do navegador; o app desktop fornece os seus, que gravam direto no disco).
+function criarStorage({ win, fsApi = win, idb = criarIdbHandles(win) }) {
+  const temApi = typeof fsApi.showSaveFilePicker === 'function';
   let handle = null;
   let permitido = false;
 
@@ -658,7 +659,7 @@ function criarStorage({ win, idb = criarIdbHandles(win) }) {
     },
 
     async criarArquivo(estadoAtual) {
-      const h = await win.showSaveFilePicker({
+      const h = await fsApi.showSaveFilePicker({
         suggestedName: 'tickets.json',
         types: [{ description: 'Dados de tickets', accept: { 'application/json': ['.json'] } }],
       });
@@ -669,7 +670,7 @@ function criarStorage({ win, idb = criarIdbHandles(win) }) {
     },
 
     async abrirArquivo() {
-      const [h] = await win.showOpenFilePicker({
+      const [h] = await fsApi.showOpenFilePicker({
         types: [{ description: 'Dados de tickets', accept: { 'application/json': ['.json'] } }],
       });
       // Só troca o arquivo ativo depois de lê-lo com sucesso.
@@ -738,7 +739,7 @@ function criarAvisador({ win, doc, tituloBase, aoClicar = () => {} }) {
               body: [t.cliente, t.titulo].filter(Boolean).join(' — '),
               tag: t.id,
             });
-            n.onclick = () => { try { win.focus(); } catch { /* ignora */ } aoClicar(t.id); n.close?.(); };
+            n.onclick = () => { try { win.desktop?.focar?.(); win.focus(); } catch { /* ignora */ } aoClicar(t.id); n.close?.(); };
           } catch { /* notificação recusada pelo navegador: título já avisa */ }
         }
       }
@@ -1434,7 +1435,10 @@ function iniciarApp({ win, doc, storage }) {
 
 
 
-iniciarApp({ win: window, doc: document, storage: criarStorage({ win: window }) });
+// No app desktop (Electron), window.desktop grava o arquivo direto no disco e lembra o caminho.
+const desktop = window.desktop;
+const storage = desktop ? criarStorage({ win: window, fsApi: desktop, idb: desktop.handles }) : criarStorage({ win: window });
+iniciarApp({ win: window, doc: document, storage });
 
 })();
 </script>

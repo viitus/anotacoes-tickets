@@ -1,0 +1,43 @@
+{
+  "name": "anotacoes-tickets-desktop",
+  "productName": "Anotações de Tickets",
+  "version": "1.0.0",
+  "description": "Anotações de tickets de suporte (versão desktop)",
+  "author": "viitus",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "preparar": "node ../build.mjs && node preparar.mjs",
+    "start": "npm run preparar && electron .",
+    "dist:win": "npm run preparar && electron-builder --win portable --x64 --publish never"
+  },
+  "build": {
+    "appId": "io.github.viitus.anotacoes-tickets",
+    "productName": "Anotações de Tickets",
+    "artifactName": "Anotacoes-de-Tickets-${version}-portatil.exe",
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "app/**",
+      "icone.png"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "portable",
+      "icon": "icone.png"
+    },
+    "portable": {
+      "useZip": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/viitus/anotacoes-tickets.git"
+  }
+}
